@@ -133,7 +133,7 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     assert.deepEqual((await db.query("select * from public.roomlet_catalog()")).rows,[]);
     assert.deepEqual((await db.query("select * from storage.objects")).rows,[]);
     await asUser(customer);
-    assert.deepEqual((await db.query("select * from product_costs")).rows,[]);
+    await assert.rejects(db.query("select * from product_costs"),{code:"42501"});
   });
   await t.test("публикация и архив меняют публичную доступность модели и снимка",async()=>{
     await asUser(maker);
@@ -391,6 +391,47 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     await db.query("update auth.users set email='unlink@example.test',email_confirmed_at=now(),encrypted_password='new-test-hash' where id=$1",[user]);
     assert.equal((await db.query('select id from auth.users where id=$1',[user])).rows.length,1);
     assert.equal((await db.query<{role:string}>('select role from profiles where id=$1',[user])).rows[0].role,'owner');
+  });
+  await t.test('admin управляет доступом без owner; права maker действуют в RLS и журнале',async()=>{
+    await db.exec('reset role');
+    const admin=randomUUID(),worker=randomUUID();
+    await db.query('insert into auth.users(id) values ($1),($2)',[admin,worker]);
+    await db.query("insert into products(slug,title) values('permission-check','Проверка')");
+    await asUser(owner);
+    const change=(target:string,role:string,permissions:string[],expected:string)=>db.query('select roomlet_change_member_access($1,$2,$3,$4)',[target,role,permissions,expected]);
+    await change(admin,'admin',[],'customer');
+    await asUser(admin);
+    await assert.rejects(change(owner,'customer',[],'owner'),{code:'42501'});
+    await assert.rejects(change(worker,'owner',[],'customer'),{code:'42501'});
+    await change(worker,'maker',['calendar'],'customer');
+    await assert.rejects(change(worker,'customer',[],'customer'),{code:'40001'});
+    assert.ok((await db.query('select * from roomlet_team_history()')).rows.length>=2);
+    await asUser(worker);
+    assert.equal((await db.query('select * from products')).rows.length,0);
+    await assert.rejects(save(),{code:'42501'});
+    await assert.rejects(change(admin,'customer',[],'admin'),{code:'42501'});
+    await assert.rejects(db.query('select * from roomlet_team_history()'),{code:'42501'});
+    await assert.rejects(db.query("update profiles set maker_permissions=array['products'] where id=$1",[worker]),{code:'42501'});
+    await asUser(admin);
+    const stamp=(await db.query<{stamp:string}>('select updated_at::text stamp from workshop_settings')).rows[0].stamp;
+    await db.query('select save_workshop_section($1,$2,$3)',['workshop',{name:'Roomlet',description:'',territory:'Москва',currency:'RUB'},stamp]);
+    await change(worker,'maker',['products','calendar'],'maker');
+    const privateProduct=randomUUID();
+    const productPayload={...card,slug:'financial-permission-check',expected_updated_at:null};
+    await db.query('select save_product($1,$2)',[privateProduct,productPayload]);
+    await asUser(worker);
+    assert.ok((await db.query('select * from products')).rows.length>0);
+    await assert.rejects(db.query('select cost_minor from product_costs'),{code:'42501'});
+    await assert.rejects(db.query('select roomlet_product_cost($1)',[privateProduct]),{code:'42501'});
+    const version=(await db.query<{stamp:string}>('select updated_at::text stamp from products where id=$1',[privateProduct])).rows[0].stamp;
+    await db.query('select save_product($1,$2)',[privateProduct,{...productPayload,cost_minor:999999,planned_minutes:90,expected_updated_at:version}]);
+    await asUser(admin);
+    assert.equal((await db.query<{cost:number}>('select roomlet_product_cost($1) cost',[privateProduct])).rows[0].cost,4200);
+    assert.equal((await db.query<{planned_minutes:number}>('select planned_minutes from product_costs where product_id=$1',[privateProduct])).rows[0].planned_minutes,90);
+    await asUser(owner);await change(admin,'customer',[],'admin');
+    await asUser(admin);await assert.rejects(db.query('select roomlet_team_members()'),{code:'42501'});
+    await db.exec('reset role');
+    assert.equal((await db.query<{role:string}>('select role from profiles where id=$1',[owner])).rows[0].role,'owner');
   });
   await t.test('бизнес-настройки закрыты от maker и customer, продажи заблокированы, сохранение версионное',async()=>{
     await db.exec('reset role');

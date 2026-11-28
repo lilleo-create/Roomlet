@@ -12,7 +12,7 @@ import { preparePhoto } from "./optimize";
 
 type Photo = {key:string;url:string;alt:string;file?:File};
 
-export function ProductEditor({item, categories, notice, showcase=false}: {showcase?:boolean;item:InventoryItem;categories:Category[];notice?:string}) {
+export function ProductEditor({item, categories, notice, finances=false, showcase=false}: {finances?:boolean;showcase?:boolean;item:InventoryItem;categories:Category[];notice?:string}) {
   const router = useRouter();
   const [photos, setPhotos] = useState<Photo[]>(() => item.media.map(row=>({key:row.storage_path,url:row.url,alt:row.alt_text})));
   const [categoryList,setCategoryList] = useState(categories);
@@ -124,7 +124,7 @@ export function ProductEditor({item, categories, notice, showcase=false}: {showc
         <section><h2>Цена и производство</h2>
           <div className="inventory-pair"><Input label="Цена" name="price" inputMode="decimal" required defaultValue={formatMinor(item.price_minor,item.currency)}/>
             <Input label="Валюта" name="currency" required maxLength={3} minLength={3} placeholder="RUB" defaultValue={item.currency}/></div>
-          <div className="inventory-pair"><Input label="Себестоимость в той же валюте" name="cost" inputMode="decimal" required defaultValue={formatMinor(item.cost_minor,item.currency)}/>
+          <div className="inventory-pair">{finances?<Input label="Себестоимость в той же валюте" name="cost" inputMode="decimal" required defaultValue={formatMinor(item.cost_minor,item.currency)}/>:<input type="hidden" name="cost" value="0"/>}
             <Input label="Плановые трудозатраты, мин" name="planned_minutes" type="number" min={0} max={525600} required defaultValue={item.planned_minutes}/></div>
           <Input label="Готовые экземпляры в наличии" hint="Укажите число свободных экземпляров." name="ready_quantity" type="number" min={0} max={1000} required defaultValue={item.ready_quantity}/>
           <label className="inventory-check"><input type="checkbox" name="made_to_order" defaultChecked={item.made_to_order}/> Доступно под заказ</label>

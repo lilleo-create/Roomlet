@@ -27,14 +27,14 @@
 .rs-demo {font-size:12px;color:var(--muted);border:1px solid var(--border);padding:4px 8px;border-radius:2px;}
 .rs-today-grid,.rs-lower-grid,.rs-cal-layout {display:grid;gap:clamp(24px,3.5vw,48px);align-items:start;}
 .rs-today-grid {grid-template-columns:minmax(240px,.66fr) minmax(0,1.34fr);}
-.rs-date-poster {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;background:var(--primary);color:white;padding:clamp(20px,2.5vw,36px);}
-.rs-date-poster .rs-cap {overflow-wrap:anywhere;grid-column:1/-1;color:white;}
+.rs-date-poster {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;background:var(--surface);color:var(--ink);border:1px solid var(--border);padding:clamp(20px,2.5vw,36px);}
+.rs-date-poster .rs-cap {overflow-wrap:anywhere;grid-column:1/-1;color:var(--muted);}
 .rs-poster-day {font-size:clamp(68px,7.6vw,110px);line-height:.95;font-weight:800;letter-spacing:-.09em;}
 .rs-date-poster>div {justify-self:end;text-align:right;padding-bottom:.25em;}
 .rs-date-poster strong {display:block;font-size:22px;}
 .rs-date-poster p:not(.rs-cap) {font-size:14px;}
 .rs-workshop-time {grid-column:1/-1;overflow-wrap:anywhere;}
-.rs-date-poster a {grid-column:1/-1;display:flex;gap:8px;align-items:center;min-height:44px;margin-top:15px;padding-top:9px;border-top:1px solid #ffffff80;font-weight:600;}
+.rs-date-poster a {grid-column:1/-1;display:flex;gap:8px;align-items:center;min-height:44px;margin-top:15px;padding-top:9px;border-top:1px solid var(--border);font-weight:600;}
 .rs-date-poster a svg:last-child {margin-left:auto;}
 .rs-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0 10px;}
 .rs-heading>span {font-size:14px;font-variant-numeric:tabular-nums;}
@@ -89,7 +89,7 @@
 .rs-studio a.rs-primary {color:var(--on-primary);}
 .rs-nav a:hover,.rs-header-actions a:hover,.rs-block:hover {color:var(--primary-hover);}
 .rs-primary:active {background:var(--primary-pressed);}
-.rs-primary:hover {background:var(--primary-hover,#2549db);}
+.rs-primary:hover {background:var(--primary-hover,#222222);}
 @media(max-width:740px) {
   .rs-header,.rs-login-header {min-height:66px;}
   .rs-logotype {font-size:34px;}

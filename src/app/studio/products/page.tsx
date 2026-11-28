@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { EmptyState, ErrorState, PageHeading, RetryPageButton, StatusTag } from "@/components/ui";
-import { requireStaff } from "@/features/studio/session";
+import { requirePermission } from "@/features/studio/session";
 import { StudioShell } from "@/features/studio/Shell";
 import { statusLabels, type ProductStatus } from "@/features/inventory/model";
 
 const pageSize = 30;
 export default async function StudioProductsPage({searchParams}: {searchParams:Promise<{p?:string;notice?:string}>}) {
-  const {supabase} = await requireStaff();
+  const {supabase} = await requirePermission("products");
   const {p,notice} = await searchParams;
   const page = p && /^\d{1,6}$/.test(p) ? Math.max(1,Number(p)) : 1;
   const offset = (page-1)*pageSize;

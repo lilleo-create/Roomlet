@@ -8,6 +8,29 @@
 .rs-team-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 12px; }
 .rs-team-message { margin: 0 0 24px; border-inline-start: 3px solid var(--primary); padding-inline-start: 12px; }
 .rs-team-identifier { overflow-wrap: anywhere; font-size: 13px; color: var(--muted); }
+.team-member-link {display:flex;align-items:center;gap:16px;width:100%;min-height:60px;}
+.team-member-link>span:nth-child(2){display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;}
+.team-avatar {display:grid;place-items:center;flex:0 0 54px;width:54px;height:54px;border-radius:50%;background:var(--ink);color:var(--surface)!important;font:600 24px var(--font-display);}
+.team-access {max-width:520px;margin:auto;display:grid;gap:24px;}
+.team-back {display:flex;align-items:center;gap:10px;min-height:44px;color:var(--muted)!important;font-size:14px;width:fit-content;}
+.team-person {display:flex;align-items:center;gap:16px;padding-bottom:24px;border-bottom:1px solid var(--border);}
+.team-person h1 {font-size:24px;letter-spacing:-.02em;}
+.team-person p {margin-top:4px;color:var(--muted);font-size:14px;}
+.team-roles {margin:0;padding:0 0 24px;border:0;border-bottom:1px solid var(--border);min-width:0;}
+.team-roles legend,.team-permissions h2 {font:600 20px/1.3 var(--font-display);margin-bottom:12px;}
+.team-roles label {display:grid;grid-template-columns:22px minmax(100px,auto) 1fr;gap:10px;align-items:start;padding:10px 0;cursor:pointer;}
+.team-roles strong {font-weight:500;}
+.team-roles label span,.team-hint {font-size:14px;line-height:1.5;color:var(--muted);}
+.team-roles input,.team-permissions input {accent-color:var(--ink);width:22px;height:22px;margin:0;cursor:pointer;}
+.team-permissions ul,.team-history {list-style:none;margin:0;padding:0;}
+.team-permissions li,.team-permissions label {display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:44px;font-size:14px;}
+.team-permissions label {width:100%;cursor:pointer;}
+.team-permissions svg {flex-shrink:0;}
+.team-hint {margin-top:12px!important;font-size:12px;}
+.team-confirm {display:flex;justify-content:flex-end;gap:12px;margin-top:24px;flex-wrap:wrap;}
+.team-history li {display:grid;gap:6px;padding:16px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere;}
+.team-history span,.team-history small {color:var(--muted);font-size:13px;}
+@media(max-width:430px){.team-roles label{grid-template-columns:22px 1fr;}.team-roles label span{grid-column:2;}.team-access{gap:20px;}}
 @media (max-width: 600px) {
   .rs-team-form { grid-template-columns: minmax(0,1fr); }
   .rs-team-form > button { justify-self: start; }

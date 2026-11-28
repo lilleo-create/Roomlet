@@ -28,12 +28,12 @@ function ProfileMenuRow({ label, icon: Icon, href }: MenuItem) {
 export default async function ProfilePage() {
   const account = await readAccount();
   const contact=supportLink(await readSupportUsername());
-  const staff = account?.role === "owner" || account?.role === "maker";
+  const staff = (account?.role === "owner" || account?.role === "admin") || account?.role === "maker";
   const menu: MenuItem[] = [
     { label: "Мои заказы", icon: Package, href: "/profile/orders" },
     { label: "Избранное", icon: Heart, href: "/favorites" },
     { label: "Уведомления", icon: Bell, href: account ? "/profile/notifications" : undefined },
-    ...(account?.role === "owner" ? [{ label: "Управление командой", icon: UsersRound, href: "/studio/team" }] : []),
+    ...((account?.role === "owner" || account?.role === "admin") ? [{ label: "Управление командой", icon: UsersRound, href: "/studio/team" }] : []),
     { label: "Мои бронирования", icon: CalendarDays },
     { label: "Связаться с мастерской", icon: Mail, href: contact??undefined },
     ...(account ? [{ label: "Настройки", icon: Settings, href: "/profile/settings" }] : []),

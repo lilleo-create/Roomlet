@@ -4,10 +4,11 @@ import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createRoomletClient } from "@/lib/supabase/server";
 import { telegramPicture } from './contact';
 
-export type AccountRole = "owner" | "maker" | "customer";
+export type AccountRole = "owner" | "admin" | "maker" | "customer";
 
 export const roleLabels: Record<AccountRole, string> = {
   owner: "Владелец мастерской",
+  admin: "Администратор мастерской",
   maker: "Мастер",
   customer: "Покупатель",
 };

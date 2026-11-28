@@ -1,12 +1,12 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { encodePhoto } from "@/features/inventory/encode-photo";
-import { requireStaff } from "@/features/studio/session";
+import { requirePermission } from "@/features/studio/session";
 import { imageBucket, productFields, publicationError, uuidPattern } from "@/features/inventory/model";
 import { limitedForm, mediaInput } from "@/features/inventory/media-input";
 
 type Context = { params: Promise<{id:string}> };
-type StaffDb = Awaited<ReturnType<typeof requireStaff>>["supabase"];
+type StaffDb = Awaited<ReturnType<typeof requirePermission>>["supabase"];
 const fail = (message: string, status: number) => NextResponse.json({error:message}, {status});
 function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
@@ -27,7 +27,7 @@ function refresh(id: string, slug: string) {
 }
 
 export async function POST(request: Request, context: Context) {
-  const {supabase,showcase} = await requireStaff();
+  const {supabase,showcase} = await requirePermission("products");
   if ((request.headers.get("x-roomlet-environment") ?? "live") !== (showcase ? "demo" : "live")) return fail("Режим мастерской изменился. Откройте карточку заново.",409);
   if (!sameOrigin(request)) return fail("Запрос должен быть отправлен со страницы мастерской.", 403);
   const {id} = await context.params;
@@ -84,7 +84,7 @@ export async function POST(request: Request, context: Context) {
 }
 
 export async function DELETE(request: Request, context: Context) {
-  const {supabase,showcase} = await requireStaff();
+  const {supabase,showcase} = await requirePermission("products");
   if ((request.headers.get("x-roomlet-environment") ?? "live") !== (showcase ? "demo" : "live")) return fail("Режим мастерской изменился. Откройте карточку заново.",409);
   if (!sameOrigin(request)) return fail("Недоступный источник запроса.", 403);
   const {id} = await context.params;

@@ -5,7 +5,7 @@ import { ArrowUpRight, CalendarDays } from "lucide-react";
 import { fullDay, shortDay, timeInZone, todayInStudio } from "@/features/booking/calendar";
 import { useClock } from "@/features/booking/useClock";
 
-export function TodayClock({ workshopZone }: { workshopZone: string }) {
+export function TodayClock({ workshopZone,calendar=true }: { workshopZone: string;calendar?:boolean }) {
   const clock = useClock();
   const day = clock && todayInStudio(clock.now, clock.timeZone);
   return <section className="rs-date-poster">
@@ -18,6 +18,6 @@ export function TodayClock({ workshopZone }: { workshopZone: string }) {
     {clock && clock.timeZone !== workshopZone && <p className="rs-workshop-time">
       В мастерской · {fullDay(todayInStudio(clock.now, workshopZone))}, {timeInZone(clock.now, workshopZone)} ({workshopZone})
     </p>}
-    <Link href="/studio/calendar"><CalendarDays size={18}/> Календарь <ArrowUpRight size={18}/></Link>
+    {calendar&&<Link href="/studio/calendar"><CalendarDays size={18}/> Календарь <ArrowUpRight size={18}/></Link>}
   </section>;
 }

@@ -22,7 +22,7 @@
 .ui-btn--quiet { background: transparent; color: var(--ink); }
 .ui-btn--secondary:enabled:hover, .ui-btn--quiet:enabled:hover, .ui-icon-btn:enabled:hover { background: var(--border); }
 .ui-btn--danger { background: var(--error); color: white; }
-.ui-btn:disabled, .ui-icon-btn:disabled { opacity: .52; }
+.ui-btn:disabled, .ui-icon-btn:disabled { opacity: 1; background: var(--disabled-bg); color: var(--disabled-text); border-color:var(--border); }
 .ui-photo-placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--space-2); background: var(--surface); color: var(--muted); font: var(--caption); border: 1px solid var(--border); border-radius: inherit; }
 .ui-icon-btn {
   width: var(--touch-target);
@@ -46,7 +46,7 @@
   background: var(--surface);
   font: var(--body);
 }
-.ui-control:focus { border-color: var(--primary); }
+.ui-control:focus { border-color: var(--focus); }
 .ui-control[aria-invalid=true] { border-color: var(--error); }
 .ui-control::placeholder, .ui-field-hint { opacity: 1; color: var(--muted); }
 .ui-field-error, .ui-field-hint { font: var(--caption); }

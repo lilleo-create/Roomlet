@@ -1,7 +1,7 @@
 "use server";
 import {revalidatePath} from "next/cache";
 import {redirect} from "next/navigation";
-import {requireStaff,requireOwner} from "@/features/studio/session";
+import {requireStaff,requireManager} from "@/features/studio/session";
 import {normalizeSupportUsername} from "@/lib/telegram/support";
 import {validDate} from "@/features/booking/calendar";
 
@@ -40,7 +40,7 @@ export async function removeBlock(form:FormData) {
   finish(error?"failed":"saved");
 }
 export async function saveSupport(form:FormData) {
-  const {supabase}=await requireOwner();
+  const {supabase}=await requireManager();
   const raw=form.get('telegram_support_username');
   const username=typeof raw==='string'?normalizeSupportUsername(raw):null;
   if(username===null) redirect('/studio/settings?result=support-invalid');

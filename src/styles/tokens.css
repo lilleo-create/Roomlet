@@ -3,15 +3,19 @@
   --canvas: #f6f2ea;
   --surface: #fcfaf6;
   --ink: #151515;
-  --primary: #315cff;
-  --primary-hover: #2549db;
-  --primary-pressed: #1d37b0;
-  --signal: #ff5a4e;
+  --primary: #151515;
+  --primary-hover: #222222;
+  --primary-pressed: #0f0f0f;
+  --signal: #a6574f;
   --border: #d8d1c7;
   --muted: #706c65;
-  --success: #237a4b;
-  --warning: #a15c00;
-  --error: #c52b32;
+  --success: #4e7059;
+  --warning: #8c7148;
+  --error: #ad4945;
+  --focus: #8a8378;
+  --secondary-active: #ece6dc;
+  --disabled-bg: #e7e2d9;
+  --disabled-text: #8d877e;
   --on-primary: #fff;
   --font-display: "Manrope Variable", Manrope, Arial, sans-serif;
   --font-body: "Golos Text Variable", "Golos Text", Arial, sans-serif;
@@ -64,7 +68,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 a { color: inherit; }
-:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 img { max-width: 100%; }
 button svg, a svg { flex-shrink: 0; }
 @media (max-width: 760px) {

@@ -6,7 +6,7 @@ import {validDate} from '@/features/booking/calendar';
 export type SettingsResult={error?:string;version?:string;value?:Record<string,unknown>;saved?:boolean};
 export async function saveSection(_state:SettingsResult,form:FormData):Promise<SettingsResult>{
   const {supabase,role}=await requireStaff();
-  if(role!=='owner')return {error:'Настройки изменяет владелец мастерской.'};
+  if(role==='maker')return {error:'Настройки изменяет владелец или администратор.'};
   try{
     const section=String(form.get('section'));
     const raw=String(form.get('payload')??'');if(raw.length>20000)throw Error('Слишком много данных.');
@@ -19,7 +19,7 @@ export async function saveSection(_state:SettingsResult,form:FormData):Promise<S
 }
 export async function changeBlock(_state:SettingsResult,form:FormData):Promise<SettingsResult>{
   const {supabase,role}=await requireStaff();
-  if(role!=='owner')return {error:'Блокировки изменяет владелец мастерской.'};
+  if(role==='maker')return {error:'Блокировки изменяет владелец или администратор.'};
   if(form.get('operation')==='remove'){
     const id=String(form.get('id'));if(!/^[a-f\d-]{36}$/i.test(id))return {error:'Обновите список периодов.'};
     const {error}=await supabase.from('blocked_periods').delete().eq('id',id).select('id').single();
