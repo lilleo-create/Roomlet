@@ -19,6 +19,7 @@ export async function proxy(request: NextRequest) {
     await supabase.auth.getClaims();
   }
   response.headers.set("Cache-Control","private, no-store");
+  if(request.nextUrl.pathname==='/profile/recover')response.headers.set('Referrer-Policy','no-referrer');
   return response;
 }
 export const config = {matcher:["/studio/:path*","/design-system/:path*","/profile/:path*"]};

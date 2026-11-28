@@ -40,6 +40,9 @@ async function mailCallback(mode: "confirm" | "recover", next: string) {
 
 export async function submitEmail(_previous: EmailState, form: FormData): Promise<EmailState> {
   const mode = textField(form, "intent");
+  // Production recovery has a separate, explicitly verified session. Old action
+  // payloads cannot skip its purpose check by posting directly to this action.
+  if(mode==='recover'&&!localDemoEnabled())return {error:'Откройте новое письмо восстановления.'};
   const email = textField(form, "email").trim();
   const password = textField(form, "password");
   const name = textField(form, "display_name").trim();

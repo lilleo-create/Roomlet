@@ -24,6 +24,7 @@ const sessionFor=user=>({access_token:tokenFor(user),refresh_token:'fixture-refr
 const receipts=new Set(),sent=[];
 let emailGateState={};
 let verifiedEmail=false;
+const usedRecovery=new Set();let recoveryVerifies=0,recoveryPasswordUpdates=0;
 let disconnectTesting=false,disconnectCount=0,disconnectPrepared=false,staleTelegramMapping=false,unknownTelegram=false,creationPending=false;
 const realFetch=globalThis.fetch;
 globalThis.fetch=async(input,options)=>{
@@ -44,12 +45,18 @@ const backend=createServer(async(req,res)=>{
   if(req.url==='/auth/v1/settings') return json(200,{mailer_autoconfirm:false,external:{email:true}});
   if(req.url==='/auth/v1/user'&&req.method==='PUT') {
     const input=JSON.parse(body);
+    if(input.password){recoveryPasswordUpdates++;assert.equal(currentUser.id,ownerUser.id);return json(200,currentUser);}
     if(input.email===ownerUser.email) return json(422,{code:'email_exists',error_code:'email_exists',msg:'Exists'});
     fixtureUser.new_email=input.email;return json(200,fixtureUser);
   }
   if(req.url==='/auth/v1/otp') {assert.equal(JSON.parse(body).create_user,false);return json(200,{});}
   if(req.url==='/auth/v1/verify') {
     const input=JSON.parse(body);
+    if(input.type==='recovery'){
+      recoveryVerifies++;
+      if(!/^a{64}$/.test(input.token_hash)||usedRecovery.has(input.token_hash))return json(403,{code:'otp_expired',error_code:'otp_expired',msg:'Token has expired or is invalid'});
+      usedRecovery.add(input.token_hash);return json(200,sessionFor(ownerUser));
+    }
     if(input.token!=='123456') return json(403,{code:'otp_expired',msg:'Invalid'});
     verifiedEmail=true;
     if(input.type==='email') return json(200,sessionFor(ownerUser));
@@ -233,6 +240,42 @@ try {
     assert.ok([...form.keys()].some(k=>k.startsWith('$ACTION_REF_')));
     return form;
   };
+  const recoveryPath='/profile/recover?token_hash='+'a'.repeat(64)+'&type=recovery';
+  const recoveryLanding=await fetch(base+recoveryPath),recoveryHTML=await recoveryLanding.text();
+  assert.equal(recoveryLanding.headers.get('referrer-policy'),'no-referrer');
+  assert.ok(recoveryHTML.includes('Продолжить'));assert.ok(!recoveryHTML.includes('name="password"'));
+  await fetch(base+recoveryPath,{method:'HEAD'});await fetch(base+recoveryPath);
+  assert.equal(recoveryVerifies,0,'Email scanner GET/HEAD must not consume recovery proof');
+  const recoveryForm=actionForm(recoveryHTML);recoveryForm.set('intent','verify-recovery');recoveryForm.set('token_hash','a'.repeat(64));
+  const recoveredProof=await fetch(base+recoveryPath,{method:'POST',headers:{origin:base},body:recoveryForm,redirect:'manual'});
+  assert.equal(recoveredProof.status,303,'A fresh browser without PKCE cookies can verify TokenHash');
+  const recoveryCookies=recoveredProof.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+  const passwordPath=recoveredProof.headers.get('location');assert.ok(!passwordPath.includes('token_hash'));
+  const passwordHTML=await (await fetch(base+passwordPath,{headers:{cookie:recoveryCookies}})).text();
+  assert.ok(passwordHTML.includes('name="password"'));
+  const passwordForm=actionForm(passwordHTML);passwordForm.set('intent','save-recovery');passwordForm.set('password','short');
+  const passwordPost=()=>fetch(base+passwordPath,{method:'POST',headers:{origin:base,cookie:recoveryCookies},body:passwordForm,redirect:'manual'});
+  await passwordPost();assert.equal(recoveryPasswordUpdates,0);
+  if(process.argv.includes('--verify-link-form')){
+    const {chromium,expect}=await import('@playwright/test');
+    const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'chrome'}:{})});
+    try{
+      const page=await browser.newPage({viewport:{width:390,height:844},extraHTTPHeaders:{cookie:recoveryCookies}});
+      const pageErrors=[];page.on('pageerror',error=>pageErrors.push(error.message));
+      await page.goto(base+passwordPath);const save=page.getByRole('button',{name:'Сохранить пароль'});
+      const passwordInput=page.locator('input[name="password"]:visible');await expect(passwordInput).toHaveCount(1);
+      await expect(save).toBeDisabled();await passwordInput.fill('short');await expect(save).toBeDisabled();
+      await passwordInput.fill('valid-test-password');await expect(save).toBeEnabled();
+      await passwordInput.fill('');await expect(save).toBeDisabled();assert.deepEqual(pageErrors,[]);
+    }finally{await browser.close();}
+  }
+  passwordForm.set('password','valid-test-password');assert.equal((await passwordPost()).status,303);assert.equal(recoveryPasswordUpdates,1);
+  const reusedRecovery=await (await fetch(base+recoveryPath,{method:'POST',headers:{origin:base},body:recoveryForm})).text();
+  assert.ok(reusedRecovery.includes('Ссылка истекла или уже использована'));assert.ok(!reusedRecovery.includes('name="password"'));
+  const invalidRecovery=await (await fetch(base+'/profile/recover?token_hash=invalid&type=recovery')).text();
+  assert.ok(!invalidRecovery.includes('name="password"'));assert.ok(invalidRecovery.includes('Запросить новое письмо'));
+  const noProof=await (await fetch(base+passwordPath)).text();assert.ok(!noProof.includes('name="password"'));
+  console.log('PASS: recovery TokenHash without PKCE cookie, scanner GET/HEAD harmless, isolated recovery session, password validity and rejected replay');
   const emailHTML=await (await fetch(base+'/profile/email',{headers:{cookie:sessionCookie}})).text();
   assert.ok(emailHTML.includes('Подключить почту'));
   const emailForm=actionForm(emailHTML);
