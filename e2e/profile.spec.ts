@@ -16,7 +16,7 @@ async function previewAccounts(baseURL?: string): Promise<LocalAccount[]> {
 test("гость открывает профиль, форму входа и собственное избранное", async ({ page }) => {
   await page.goto("/profile");
   await expect(page.getByRole("heading", { name: "Мой профиль" })).toBeVisible();
-  await expect(page.getByText("Гость", { exact: true })).toBeVisible();
+  await expect(page.getByText("Гость", { exact: true }).filter({visible:true})).toBeVisible();
   const heading = await page.getByRole("heading", { name: "Мой профиль" }).boundingBox();
   const identity = await page.locator(".profile-identity").boundingBox();
   expect(identity!.y - (heading!.y + heading!.height)).toBeGreaterThanOrEqual(12);
@@ -27,8 +27,8 @@ test("гость открывает профиль, форму входа и с�
   await page.getByRole("link", { name: "Войти", exact: true }).click();
   await expect(page.getByLabel("Электронная почта")).toBeVisible();
   await expect(page.getByRole("heading", { name: "С возвращением." })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Разделы магазина" })
-    .getByRole("link", { name: "Профиль" })).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("navigation", { name: "Разделы магазина" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Мой профиль", exact: true })).toHaveAttribute("href", "/profile");
   await page.goto("/profile");
   await page.getByRole("navigation", { name: "Разделы профиля" }).getByRole("link", { name: "Избранное" }).click();
   await expect(page.getByRole("heading", { name: "Избранное", exact: true })).toBeVisible();

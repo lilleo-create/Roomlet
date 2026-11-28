@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from 'next/link';
+import {Heart} from 'lucide-react';
 import { PageHeading, EmptyState, SearchInput, Select } from "@/components/ui";
 import { track } from "@/lib/analytics";
 import { ProductCard } from "./ProductCard";
@@ -41,7 +43,7 @@ export function Catalog({ initial = "all", products, demo }: { initial?: Availab
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const visible = filterProducts(products, query, category, availability);
-  return <div className="store-page"><PageHeading title="Каталог" />
+  return <div className="store-page"><PageHeading title="Каталог" action={<Link href="/favorites" className="ui-icon-btn" aria-label="Избранное"><Heart size={21}/></Link>}/>
     {products.length > 0 && <FilterBar products={products} demo={demo} availability={availability} category={category} query={query}
       onAvailability={v => { setAvailability(v); track("filter_apply", { availability: v }); }}
       onCategory={v => { setCategory(v); track("filter_apply", { category: v }); }}

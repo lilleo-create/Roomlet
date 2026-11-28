@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {EmptyRoom} from './EmptyRoom';
 import {
   useEffect, useId, useRef, type ComponentProps, type ReactNode,
 } from "react";
@@ -114,7 +115,7 @@ const stateIcons = {
 export function EmptyState({ title, description, action, variant = "catalog", heading: Heading = "h2" }: StateProps & { variant?: keyof typeof stateIcons; heading?: "h1" | "h2" | "h3" }) {
   const Icon = stateIcons[variant];
   return <div className="ui-empty">
-    <Icon aria-hidden="true" className="ui-empty-icon" size={72} strokeWidth={0.85} />
+    {['cart','orders','favorites'].includes(variant)?<EmptyRoom/>:<Icon aria-hidden="true" className="ui-empty-icon" size={72} strokeWidth={0.85} />}
     <Heading className="ui-empty-title">{title}</Heading>
     {description && <p>{description}</p>}
     {action && <div className="ui-state-action">{action}</div>}

@@ -83,12 +83,13 @@ function subscribe(fn: () => void) {
   window.addEventListener(change, fn); window.addEventListener("storage", fn);
   return () => { window.removeEventListener(change, fn); window.removeEventListener("storage", fn); };
 }
-type Store = State & ReturnType<typeof makeStorage> & {demo: boolean};
+type Store = State & ReturnType<typeof makeStorage> & {demo: boolean;ready:boolean;loadError?:string};
 const Context = createContext<Store | null>(null);
 function DemoStoreProvider({ children, demo }: { children: ReactNode; demo: boolean }) {
   const storage = useMemo(() => makeStorage(demo), [demo]);
   const state = useSyncExternalStore(subscribe, storage.get, () => empty);
-  return <Context.Provider value={{...state, ...storage, demo}}>{children}</Context.Provider>;
+  const ready=useSyncExternalStore(subscribe,()=>true,()=>false);
+  return <Context.Provider value={{...state, ...storage, demo,ready}}>{children}</Context.Provider>;
 }
 const notify=()=>window.dispatchEvent(new Event(change));
 async function storageLock<T>(work:()=>T|Promise<T>):Promise<T> {
@@ -96,6 +97,8 @@ async function storageLock<T>(work:()=>T|Promise<T>):Promise<T> {
 }
 function SavedStoreProvider({children,accountId}:{children:ReactNode;accountId:string|null}) {
   const [error,setError]=useState('');
+  const [synced,setSynced]=useState<string|null>(null);
+  const hydrated=useSyncExternalStore(subscribe,()=>true,()=>false);
   const storage=useMemo(()=>savedStorage({getItem:key=>window.localStorage.getItem(key),setItem:(key,value)=>window.localStorage.setItem(key,value)},accountId),[accountId]);
   const state=useSyncExternalStore(subscribe,storage.get,()=>emptySaved);
   useEffect(()=>{
@@ -111,6 +114,7 @@ function SavedStoreProvider({children,accountId}:{children:ReactNode;accountId:s
         if(stopped||data.accountId!==accountId)return;
         await storageLock(()=>{storage.ack(operations.map(op=>op.id),data.state);notify();});
         setError('');
+        setSynced(accountId);
       } catch{if(!stopped)setError('Изменения остаются на этом устройстве. Синхронизация повторится при подключении.');}
       finally{sending=false;if(!stopped&&storage.pending().length)timer=setTimeout(sync,10000);}
     }
@@ -127,7 +131,7 @@ function SavedStoreProvider({children,accountId}:{children:ReactNode;accountId:s
     return()=>{stopped=true;clearTimeout(timer);window.removeEventListener(change,changed);window.removeEventListener('storage',changed);window.removeEventListener('online',sync);window.removeEventListener('focus',sync);};
   },[accountId,storage]);
   function mutate(work:()=>void){void storageLock(()=>{work();notify();}).catch(()=>setError('Не удалось сохранить изменения на устройстве.'));}
-  const value:Store={...state,orders:[],briefs:[],demo:false,get:()=>({...storage.get(),orders:[],briefs:[]}),
+  const value:Store={...state,orders:[],briefs:[],demo:false,ready:hydrated&&(!accountId||synced===accountId),loadError:error,get:()=>({...storage.get(),orders:[],briefs:[]}),
     toggleFavorite:slug=>mutate(()=>storage.favorite(slug,!storage.get().favorites.includes(slug))),
     addLine:line=>mutate(()=>storage.cart(line,true)),
     removeLine:id=>mutate(()=>{const line=storage.get().cart.find(item=>lineKey(item)===id);if(line)storage.cart(line,false);}),

@@ -8,10 +8,10 @@ import type { Product } from "./products";
 import { useStore } from "./StoreProvider";
 
 export function FavoritesPage({products}: {products: Product[]}) {
-  const { favorites } = useStore();
+  const { favorites,ready,loadError } = useStore();
   const visible = products.filter(p => favorites.includes(p.slug));
   return <section className="store-page"><PageHeading title="Избранное" />
     {visible.length ? <div className="store-grid">{visible.map(p => <ProductCard key={p.slug} product={p} />)}</div>
-    : <EmptyState variant="favorites" title="Здесь будут ваши любимые миниатюры" description="Нажмите на сердце у изделия, чтобы сохранить его." action={<Link href="/catalog" className="store-primary-link">В каталог <ArrowRight size={18} /></Link>} />}
+    : !ready||loadError?<p role="status" aria-busy={!loadError}>{loadError||"Загружаем избранное…"}</p>:<EmptyState variant="favorites" title="Сохраните то, что вдохновляет" description="Добавляйте понравившиеся миниатюры, чтобы вернуться к ним позже" action={<Link href="/catalog" className="store-primary-link">Смотреть каталог <ArrowRight size={18} /></Link>} />}
   </section>;
 }

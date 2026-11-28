@@ -35,7 +35,7 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
   for (const file of (await readdir("supabase/migrations")).filter(name => name.endsWith(".sql")).sort()) {
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   }
-  const maker=randomUUID(), customer=randomUUID(), id=randomUUID(), photo=id+"/"+randomUUID()+".webp";
+  const owner=randomUUID(), maker=randomUUID(), customer=randomUUID(), id=randomUUID(), photo=id+"/"+randomUUID()+".webp";
   await db.query("insert into auth.users(id) values ($1),($2)",[maker,customer]);
   await db.query("update public.profiles set role='maker' where id=$1",[maker]);
   await db.query("insert into public.orders(currency,total_minor) values ('RUB',12500)");
@@ -74,7 +74,7 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     await asUser(customer);
     assert.deepEqual((await db.query("select role from profiles")).rows,[{role:"customer"}]);
     assert.deepEqual((await db.query("select id from orders")).rows,[]);
-    assert.deepEqual((await db.query("select * from workshop_settings")).rows,[]);
+    assert.deepEqual((await db.query("select id from workshop_settings")).rows,[]);
     await assert.rejects(db.query("update profiles set role='maker' where id=$1",[customer]),{code:"42501"});
     await assert.rejects(save(),{code:"42501"});
   });
@@ -157,7 +157,12 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     assert.deepEqual((await db.query("select id from product_units where product_id=$1",[id])).rows,[]);
   });
   await t.test("часовой пояс, резерв и блокировка определяют публичное расписание",async()=>{
+    await asUser();await db.exec('reset role');
+    await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'owner@example.test',now())",[owner]);
+    await db.query("update profiles set role='owner' where id=$1",[owner]);
     await asUser(maker);
+    await assert.rejects(db.query("select save_workshop_settings('UTC','RUB',0,$1)",[JSON.stringify(Array.from({length:7},(_,i)=>({weekday:i+1,minutes:300})))]),{code:'42501'});
+    await asUser(owner);
     const hours=Array.from({length:7},(_,i)=>({weekday:i+1,minutes:300}));
     const settings = () => db.query<{timezone:string;configured:boolean}>("select timezone, (created_at <> updated_at or timezone <> 'UTC') as configured from workshop_settings");
     assert.deepEqual((await settings()).rows,[{timezone:"UTC",configured:false}]);
@@ -193,9 +198,6 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
   });
   await t.test("владелец управляет мастерами, роли проверяются заново для того же пользователя", async () => {
     await db.exec("reset role");
-    const owner = randomUUID();
-    await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'owner@example.test',now())", [owner]);
-    await db.query("update profiles set role='owner' where id=$1", [owner]);
     await db.query("update auth.users set email='customer@example.test' where id=$1", [customer]);
     await db.query("update auth.users set email='maker@example.test',email_confirmed_at=now() where id=$1", [maker]);
     for (const actor of [undefined, customer, maker]) {
@@ -222,11 +224,11 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     await db.query("select roomlet_grant_maker(' CUSTOMER@example.test ')");
     assert.equal((await db.query("select * from roomlet_team_members()")).rows.length, 3);
     await asUser(customer);
-    assert.equal((await db.query("select * from workshop_settings")).rows.length, 1);
+    assert.equal((await db.query("select id from workshop_settings")).rows.length, 1);
     await asUser(owner);
     await db.query("select roomlet_revoke_maker($1)", [customer]);
     await asUser(customer);
-    assert.equal((await db.query("select * from workshop_settings")).rows.length, 0);
+    assert.equal((await db.query("select id from workshop_settings")).rows.length, 0);
     await assert.rejects(save(), { code: "42501" });
     await db.exec('reset role');
     const telegramUser=randomUUID();
@@ -243,12 +245,12 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     assert.equal((await db.query("select * from roomlet_find_team_account('maker_test')")).rows.length,0);
     await db.query('select roomlet_grant_maker_by_id($1)',[telegramUser]);
     await asUser(telegramUser);
-    assert.equal((await db.query('select * from workshop_settings')).rows.length,1);
+    assert.equal((await db.query('select id from workshop_settings')).rows.length,1);
     await asUser(owner);
     await db.query('select roomlet_revoke_maker($1)',[telegramUser]);
     await assert.rejects(db.query('select roomlet_grant_maker_by_id($1)',[owner]),{code:'42501'});
     await asUser(telegramUser);
-    assert.equal((await db.query('select * from workshop_settings')).rows.length,0);
+    assert.equal((await db.query('select id from workshop_settings')).rows.length,0);
   });
   await t.test('согласие выключено в тестировании; опубликованные версии записываются атомарно с регистрацией',async()=>{
     await db.exec('reset role');
@@ -256,6 +258,7 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     await db.query("insert into auth.users(id,email) values($1,'trial@example.test')",[trial]);
     assert.equal((await db.query('select * from roomlet_private.registration_consents')).rows.length,0);
     const documents={enabled:true,privacy:{url:'https://example.test/privacy',version:'p1'},consent:{url:'https://example.test/consent',version:'c1'}};
+    await asUser();await db.exec('reset role');
     await db.query('update workshop_settings set registration_documents=$1',[JSON.stringify(documents)]);
     await assert.rejects(db.query("insert into auth.users(id,email) values($1,'rejected@example.test')",[rejected]),{code:'23514'});
     assert.equal((await db.query('select id from auth.users where id=$1',[rejected])).rows.length,0);
@@ -266,6 +269,7 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     await assert.rejects(db.query('select * from roomlet_private.registration_consents'),{code:'42501'});
     assert.deepEqual((await db.query('select roomlet_registration_documents() as documents')).rows[0],{documents});
     await db.exec('reset role');
+    await asUser();await db.exec('reset role');
     await db.query('update workshop_settings set registration_documents=null');
   });
   await t.test('перенос Telegram сохраняет owner, заказы и исходную запись; доступен только серверу',async()=>{
@@ -321,7 +325,7 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     assert.equal((await db.query<{contact_phone:string}>('select contact_phone from profiles where id=$1',[target])).rows[0].contact_phone,'+12025550123');
     await asUser(source);
     await assert.rejects(db.query('select * from roomlet_private.telegram_account_transfers'),{code:'42501'});
-    assert.equal((await db.query('select * from workshop_settings')).rows.length,0);
+    assert.equal((await db.query('select id from workshop_settings')).rows.length,0);
   });
   await t.test('отключение требует оставшегося способа и отзывает старые сеансы без потери профиля',async()=>{
     await db.exec('reset role');
@@ -387,5 +391,42 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     await db.query("update auth.users set email='unlink@example.test',email_confirmed_at=now(),encrypted_password='new-test-hash' where id=$1",[user]);
     assert.equal((await db.query('select id from auth.users where id=$1',[user])).rows.length,1);
     assert.equal((await db.query<{role:string}>('select role from profiles where id=$1',[user])).rows[0].role,'owner');
+  });
+  await t.test('бизнес-настройки закрыты от maker и customer, продажи заблокированы, сохранение версионное',async()=>{
+    await db.exec('reset role');
+    const owner=randomUUID(), customer=randomUUID();await db.query('insert into auth.users(id) values ($1),($2)',[owner,customer]);
+    await db.query("update profiles set role='owner' where id=$1",[owner]);
+    const stamp=()=>db.query<{stamp:string}>('select updated_at::text stamp from workshop_settings where id=1');
+    const v=(await stamp()).rows[0].stamp;
+    const payload={name:'Roomlet',description:'Мастерская',territory:'Москва и МО',currency:'RUB'};
+    for(const user of [undefined,customer,maker]) {await asUser(user);await assert.rejects(db.query('select save_workshop_section($1,$2,$3)',['workshop',payload,v]),{code:'42501'});}
+    await asUser(maker);await assert.rejects(db.query('select business_settings from workshop_settings'),{code:'42501'});
+    await asUser(owner);await db.query('select save_workshop_section($1,$2,$3)',['workshop',payload,v]);
+    await assert.rejects(db.query('select save_workshop_section($1,$2,$3)',['workshop',payload,v]),{code:'40001'});
+    await db.exec('reset role');const next=(await stamp()).rows[0].stamp;
+    await asUser(owner);
+    await assert.rejects(db.query('select save_workshop_section($1,$2,$3)',['orders',{enabled:true,ready:true,made:true,custom:true,reserve_hours:24,payment_hours:48,sketch:true},next]),{code:'22023'});
+    await db.query('select save_workshop_section($1,$2,$3)',['delivery',{courier:false,pickup:false,zone:'Москва и МО',city:'Москва',address:'PRIVATE ADDRESS',instructions:'По согласованию'},next]);
+    const hours=Array.from({length:7},(_,i)=>({weekday:i+1,minutes:i===6?0:360,preferred_minutes:i===6?240:360}));
+    const latest=async()=>(await stamp()).rows[0].stamp;
+    await db.query('select save_workshop_section($1,$2,$3)',['schedule',{timezone:'Europe/Moscow',buffer:60,days:hours},await latest()]);
+    assert.deepEqual((await db.query('select minutes,preferred_minutes from working_hours where weekday=7')).rows,[{minutes:0,preferred_minutes:240}]);
+    const privateValue=(await db.query<{data:{delivery:{address:string}}}>('select roomlet_workshop_business() as data')).rows[0].data;
+    assert.equal(privateValue.delivery.address,'PRIVATE ADDRESS');
+    await db.exec('reset role');
+    const job=(await db.query<{id:string}>("insert into production_jobs(stage,planned_minutes,starts_at,ends_at) values('assembly',120,'2040-12-31T09:00:00Z','2040-12-31T11:00:00Z') returning id")).rows[0].id;
+    await asUser(owner);
+    await assert.rejects(db.query("insert into blocked_periods(start_date,end_date) values('2040-12-31','2041-01-01')"),{code:'23514'});
+    await assert.rejects(db.query('select save_workshop_section($1,$2,$3)',['schedule',{timezone:'Europe/Moscow',buffer:0,days:hours},await latest()]),{code:'23514'});
+    await assert.rejects(db.query("select save_workshop_settings('UTC','RUB',0,$1)",[JSON.stringify(hours.map(({weekday,minutes})=>({weekday,minutes})))]),{code:'23514'});
+    assert.equal((await db.query<{timezone:string}>('select timezone from workshop_settings')).rows[0].timezone,'Europe/Moscow');
+    await db.exec('reset role');await db.query('delete from production_jobs where id=$1',[job]);
+    await asUser(owner);
+    const block=(await db.query<{id:string}>("insert into blocked_periods(start_date,end_date) values('2041-02-01','2041-02-03') returning id")).rows[0].id;
+    await assert.rejects(db.query("insert into blocked_periods(start_date,end_date) values('2041-02-03','2041-02-04')"),{code:'23P01'});
+    await db.query('delete from blocked_periods where id=$1',[block]);
+    await asUser(maker);const visible=await db.query<{data:Record<string,unknown>}>('select roomlet_workshop_business() as data');assert.deepEqual(visible.rows[0].data,{});
+    await asUser(customer);await assert.rejects(db.query('select roomlet_workshop_business()'),{code:'42501'});
+    await db.exec('reset role');
   });
 });

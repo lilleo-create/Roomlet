@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInLocalMaker } from "./local-maker";
+import { signInLocalOwner } from "./local-owner";
 
 test("срок проекта выбирается с клавиатуры на телефоне", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
@@ -23,7 +23,7 @@ test("срок проекта выбирается с клавиатуры на 
 });
 
 test("период блокировки пересекает границу года без сохранения формы", async ({ page, baseURL }) => {
-  await signInLocalMaker(page, baseURL);
+  await signInLocalOwner(page, baseURL);
   await page.goto("/studio/settings?day=2040-12-31");
   const range = page.getByRole("group", { name: "Период блокировки" });
   const start = range.locator('[data-day="2040-12-31"]');

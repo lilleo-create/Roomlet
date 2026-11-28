@@ -210,3 +210,4 @@ button.store-gallery-main { cursor: zoom-in; }
 .store-gallery-thumbs { flex-wrap: wrap; }
 
 .store-demo-label { font: var(--label); padding: 2px 8px; color: var(--ink); border: 1px solid var(--border); border-radius: 2px; }
+.store-nav-icon{position:relative;display:inline-flex}.store-cart-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:20px;background:var(--primary);color:white;font-size:10px;line-height:1;margin-left:5px}.store-nav-icon .store-cart-count{position:absolute;left:12px;top:-6px;margin:0}

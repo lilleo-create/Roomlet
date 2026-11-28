@@ -12,7 +12,7 @@ import { findProduct, type Product } from "./products";
 import { lineKey, useStore } from "./StoreProvider";
 
 export function CartPage({ products }: { products: Product[] }) {
-  const { cart, removeLine, submitRequest, demo } = useStore();
+  const { cart, removeLine, submitRequest, demo,ready,loadError } = useStore();
   const [checkout, setCheckout] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
@@ -54,7 +54,7 @@ export function CartPage({ products }: { products: Product[] }) {
     setError("");
   }
   return <section className="store-page store-narrow"><PageHeading title="Корзина" />
-    {!cart.length ? <EmptyState variant={confirmed ? "saved" : "cart"} title={confirmed ? "Демо-заявка сохранена" : "Корзина пока пуста"} description={confirmed ? "Черновик доступен в разделе «Мои заказы»." : "Выберите готовую миниатюру или изготовление под заказ."} action={<Link href={confirmed ? "/profile/orders" : "/catalog"} className="store-primary-link">{confirmed ? "Мои заказы" : "В каталог"} <ArrowRight size={17} /></Link>} />
+    {!cart.length&&(!ready||!!loadError) ? <p role="status" aria-busy={!loadError}>{loadError||"Загружаем корзину…"}{loadError&&<Button onClick={()=>window.location.reload()}>Повторить</Button>}</p> : !cart.length ? <EmptyState variant={confirmed ? "saved" : "cart"} title={confirmed ? "Демо-заявка сохранена" : "Место для чего-то особенного."} description={confirmed ? "Черновик доступен в разделе «Мои заказы»." : "Ваша корзина пока пуста. Найдите миниатюру, которая станет частью вашего мира."} action={<Link href={confirmed ? "/profile/orders" : "/catalog"} className="store-primary-link">{confirmed ? "Мои заказы" : "Смотреть каталог"} <ArrowRight size={17} /></Link>} />
       : <><div>{cart.map(line => {
         const product = findProduct(products, line.slug);
         if (!product) return <article key={lineKey(line)} className="store-cart-item"><p>Изделие больше недоступно</p><Button variant="quiet" onClick={() => removeLine(lineKey(line))}>Удалить</Button></article>;

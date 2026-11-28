@@ -9,12 +9,13 @@ import { fullDay, validDate } from "@/features/booking/calendar";
 import { useClock } from "@/features/booking/useClock";
 
 export function OrderHistory({ products }: { products: Product[] }) {
-  const { orders, briefs } = useStore();
+  const { orders, briefs,ready,loadError } = useStore();
   const clock = useClock();
   const dateTime = clock && new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: clock.timeZone });
-  if (!orders.length && !briefs.length) return <EmptyState variant="orders" title="Заказов пока нет"
-    description="Выберите миниатюру или расскажите о своём проекте."
-    action={<Link href="/catalog" className="store-primary-link">В каталог <ArrowRight size={18} aria-hidden /></Link>} />;
+  if (!orders.length&&!briefs.length&&(!ready||loadError))return <p role="status">{loadError||"Загружаем заказы…"}</p>;
+  if (!orders.length && !briefs.length) return <EmptyState variant="orders" title="Ваша история только начинается"
+    description="Здесь будут появляться ваши заказы и индивидуальные проекты"
+    action={<Link href="/catalog" className="store-primary-link">Смотреть каталог <ArrowRight size={18} aria-hidden /></Link>} />;
   return <>
     {orders.map(order => <article className="store-request" key={order.id}>
       <h2>Заявка № {order.id.slice(0, 6).toUpperCase()}</h2>
