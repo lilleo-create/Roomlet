@@ -61,3 +61,41 @@ test('admin: финансовые операции, возврат и отмен
   expect((await owner.rpc('roomlet_change_member_access',{p_user_id:id,p_role:'maker',p_permissions:initial.data!.permissions,p_expected_role:'admin',p_version:current.data!.updated_at})).error).toBeNull();
  }
 });
+
+
+test('закрытые продажи: owner и admin проходят тестовый заказ через обычный каталог',async({page,browser,baseURL})=>{
+ test.setTimeout(120000);expect(baseURL).toBe('http://127.0.0.1:3211');
+ const {createClient}=await import('@supabase/supabase-js');
+ const accounts=JSON.parse(await readFile('.roomlet-demo/accounts.json','utf8')) as {role:string;email:string;password:string}[];
+ const keys=JSON.parse(await readFile('.roomlet-demo/credentials.json','utf8'));
+ const api=()=>createClient('http://127.0.0.1:54331',keys.publishableKey,{auth:{persistSession:false,autoRefreshToken:false}});
+ const owner=api(),admin=api(),ownerAccount=accounts.find(a=>a.role==='owner')!,maker=accounts.find(a=>a.role==='maker')!;
+ expect((await owner.auth.signInWithPassword(ownerAccount)).error).toBeNull();const auth=await admin.auth.signInWithPassword(maker);expect(auth.error).toBeNull();const id=auth.data.user!.id;
+ const settings=await owner.rpc('roomlet_checkout_settings');expect(settings.error).toBeNull();expect(settings.data.enabled).toBe(false);expect(settings.data.test_allowed).toBe(true);
+ const catalog=await owner.rpc('roomlet_catalog');expect(catalog.error).toBeNull();const product=catalog.data.find((p:{is_demo:boolean;ready_quantity:number})=>p.is_demo&&p.ready_quantity>0);expect(product).toBeTruthy();
+ const initial=await owner.rpc('roomlet_team_member',{p_user_id:id});expect(initial.error).toBeNull();expect(initial.data.member_role).toBe('maker');
+ expect((await owner.rpc('roomlet_change_member_access',{p_user_id:id,p_role:'admin',p_permissions:[],p_expected_role:'maker',p_version:initial.data.updated_at})).error).toBeNull();
+ try{
+  for(const [index,account] of [ownerAccount,maker].entries()){
+   const target=index===0?page:await browser.newPage({baseURL});await target.setViewportSize({width:390,height:844});
+   await target.goto('/profile/login');await target.getByLabel('Электронная почта').fill(account.email);await target.getByLabel('Пароль',{exact:true}).fill(account.password);await target.getByRole('button',{name:'Войти',exact:true}).click();await expect(target).toHaveURL(/\/profile$/);
+   await target.goto('/cart');for(const button of await target.getByRole('button',{name:/^Удалить:/}).all())await button.click();
+   await target.goto('/product/'+product.slug);await target.getByRole('button',{name:'В корзину',exact:true}).click();await target.goto('/cart');await target.getByRole('button',{name:'Оформить тестовый заказ',exact:true}).click();
+   await target.getByLabel('Ваше имя',{exact:true}).fill('Тест команды');await target.getByLabel(/^Телефон/).fill('+79990000000');
+   if(await target.getByLabel('Адрес доставки',{exact:true}).isVisible())await target.getByLabel('Адрес доставки',{exact:true}).fill('Тестовый адрес');
+   for(const width of index===0?[320,390,1440]:[390]){await target.setViewportSize({width,height:844});expect(await target.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);await target.screenshot({path:resolve(evidence,'staff-test-checkout-'+index+'-'+width+'.png'),fullPage:true});}
+   await target.getByRole('button',{name:'Отправить тестовый заказ',exact:true}).click();await expect(target).toHaveURL(/\/profile\/orders\/[a-f0-9-]{36}$/);const orderId=new URL(target.url()).pathname.split('/').pop()!;
+   await expect(target.getByText(/Тестовый заказ/)).toBeVisible();await target.goto('/studio/orders/'+orderId);
+   for(const name of ['Дата готовности','Дата передачи']){await target.getByRole('button',{name:new RegExp('^'+name)}).click();await target.getByRole('dialog').locator('[aria-current="date"]').click();}
+   const confirm=async(name:string)=>{await target.getByRole('button',{name,exact:true}).click();await target.getByRole('dialog').getByRole('button',{name:'Подтвердить',exact:true}).click();await expect(target.getByRole('dialog')).toBeHidden();};
+   await confirm('Подтвердить условия');await target.getByText('Записать поступление или возврат',{exact:true}).click();await target.getByLabel('Сумма, RUB').fill(String(product.price_minor/100));await confirm('Записать платёж');
+   if(index===0){await confirm('Отметить готовность');await confirm('Подтвердить получение');await expect(target.getByText('Завершён',{exact:true})).toBeVisible();}
+   else{await target.getByLabel('Операция',{exact:true}).selectOption('refund');await confirm('Записать платёж');await confirm('Отменить заказ');await expect(target.getByText('Отменён',{exact:true})).toBeVisible();}
+   const row=await owner.from('orders').select('is_test,status,customer_id').eq('id',orderId).single();expect(row.error).toBeNull();expect(row.data!.is_test).toBe(true);
+   await target.setViewportSize({width:390,height:844});await target.screenshot({path:resolve(evidence,'staff-test-studio-'+index+'-390.png'),fullPage:true});
+   expect((await owner.rpc('roomlet_catalog')).data!.find((p:{slug:string})=>p.slug===product.slug).ready_quantity).toBe(product.ready_quantity);
+   if(index!==0)await target.close();
+  }
+  expect((await owner.rpc('roomlet_checkout_settings')).data).toEqual(settings.data);
+ }finally{const current=await owner.rpc('roomlet_team_member',{p_user_id:id});expect((await owner.rpc('roomlet_change_member_access',{p_user_id:id,p_role:'maker',p_permissions:initial.data.permissions,p_expected_role:'admin',p_version:current.data.updated_at})).error).toBeNull();}
+});

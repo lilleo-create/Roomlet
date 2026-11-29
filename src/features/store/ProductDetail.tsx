@@ -12,7 +12,7 @@ import { FavoriteButton, ProductStatus } from "./ProductCard";
 import type { Product } from "./products";
 import { lineKey, type PurchaseMode, useStore } from "./StoreProvider";
 
-export function ProductDetail({ product }: { product: Product }) {
+export function ProductDetail({ product, testAllowed=false }: { product: Product;testAllowed?:boolean }) {
   const { addLine, cart, demo } = useStore();
   const [mode, setMode] = useState<PurchaseMode>(product.ready ? "ready" : "made");
   const [slot, setSlot] = useState<string | null>(null);
@@ -20,7 +20,7 @@ export function ProductDetail({ product }: { product: Product }) {
   const line = { slug: product.slug, mode, window: mode === "made" ? (demo?slot:'') : null };
   const inCart = cart.some(item => lineKey(item) === lineKey(line));
   function add() {
-    if (demo && mode === "made" && !slot) {
+    if (demo && !testAllowed && mode === "made" && !slot) {
       setError("Это окно недоступно. Выберите другое время.");
       track("booking_unavailable", { product: product.slug });
       return;
@@ -45,9 +45,9 @@ export function ProductDetail({ product }: { product: Product }) {
               <label key={v}><input type="radio" name="purchase-mode" value={v} checked={mode === v} onChange={() => { setMode(v); setSlot(null); setError(""); }} />{label}</label>)}
           </fieldset>
           {mode === "made" && product.requiresSketch && <p>Изготовление начинается после согласования эскиза.</p>}
-          {mode === "made" && <div className="store-booking">{demo&&<BuyerBooking onSelect={setSlot} />}<p className="store-small">Срок изготовления мастер согласует после рассмотрения заявки.</p></div>}
+          {mode === "made" && <div className="store-booking">{demo&&!testAllowed&&<BuyerBooking onSelect={setSlot} />}<p className="store-small">Срок изготовления мастер согласует после рассмотрения заявки.</p></div>}
         </>}
-        {product.demo && !demo && <p className="store-demo-note">Тестовое изделие. Покупка временно недоступна.</p>}
+        {product.demo && !demo && <p className="store-demo-note">{testAllowed?"Тестовое изделие. Команда может проверить оформление через корзину без перевода денег.":"Тестовое изделие. Покупка временно недоступна."}</p>}
         {demo && <p className="store-demo-note">Демонстрационное изделие. Заявка сохраняется только на этом устройстве.</p>}
       </div>
     </div>
@@ -55,7 +55,7 @@ export function ProductDetail({ product }: { product: Product }) {
       {error && <p role="alert">{error}</p>}
       <div><ProductPrice product={product} />
       {inCart ? <Link className="store-primary-link" href="/cart"><Check size={17} />В корзине <ArrowRight size={16} /></Link>
-        : <Button disabled={demo && mode === "made" && !slot} onClick={add}><ShoppingBag size={18} />В корзину</Button>}</div>
+        : <Button disabled={demo && !testAllowed && mode === "made" && !slot} onClick={add}><ShoppingBag size={18} />В корзину</Button>}</div>
     </aside>}
   </div>;
 }

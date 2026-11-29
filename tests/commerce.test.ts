@@ -151,3 +151,43 @@ test('Commerce admin: возвраты, отмена, повторные опе�
  assert.equal((await db.query('select * from orders where id=$1',[order])).rows.length,0);
  await db.exec('reset role');assert.equal((await db.query<{role:string}>('select role from profiles where id=$1',[owner])).rows[0].role,'owner');
 });
+
+
+test('Commerce staff QA: закрытые продажи, ограничение образцами и сохранение данных',async t=>{
+ const db=await commerceDb();t.after(()=>db.close());
+ const owner=randomUUID(),admin=randomUUID(),maker=randomUUID(),buyer=randomUUID(),sample=randomUUID(),real=randomUUID();
+ await db.query('insert into auth.users(id) values($1),($2),($3),($4)',[owner,admin,maker,buyer]);
+ await db.query("update profiles set role=case when id=$1 then 'owner' when id=$2 then 'admin' when id=$3 then 'maker' else 'customer' end",[owner,admin,maker]);
+ const category=(await db.query<{id:string}>("insert into categories(slug,name) values('qa','QA') returning id")).rows[0].id;
+ await db.query("insert into products(id,slug,title,status,is_demo,category_id) values($1,'sample','Образец','published',true,$3),($2,'real','Настоящее изделие','published',false,$3)",[sample,real,category]);
+ await db.query("insert into product_offers(product_id,price_minor,currency,made_to_order,requires_sketch) values($1,650000,'RUB',true,false),($2,650000,'RUB',true,false)",[sample,real]);
+ await db.query('insert into product_units(product_id) values($1),($2)',[sample,real]);
+ const settings=(await db.query('select commerce_released,business_settings from workshop_settings')).rows;
+ async function user(id:string){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');}
+ const data={test_order:true,lines:[{slug:'sample',mode:'ready',quantity:1,expected_price:650000}],contact:{name:'Проверка',phone:'+79990000000',email:''},delivery:{method:'pickup',address:'',comment:''}};
+ const checkout=(value:object=data,key=randomUUID())=>db.query<{id:string}>('select roomlet_checkout($1,$2::jsonb) id',[key,JSON.stringify(value)]);
+ const act=(id:string,action:string,value:object={},key=randomUUID())=>db.query('select roomlet_order_action($1,$2,$3::jsonb,$4)',[id,action,JSON.stringify(value),key]);
+ const dates={ready_date:'2027-02-10',handover_date:'2027-02-11'};
+ for(const id of [buyer,maker]){await user(id);await assert.rejects(checkout(),{code:'42501'});assert.equal((await db.query<{s:{test_allowed:boolean;enabled:boolean}}>('select roomlet_checkout_settings() s')).rows[0].s.test_allowed,false);}
+ await db.exec("reset role; select set_config('request.jwt.claim.sub','',false); set role anon");
+ assert.equal((await db.query<{s:{test_allowed:boolean}}>('select roomlet_checkout_settings() s')).rows[0].s.test_allowed,false);
+ for(const id of [owner,admin]){
+  await user(id);const s=(await db.query<{s:{enabled:boolean;test_allowed:boolean}}>('select roomlet_checkout_settings() s')).rows[0].s;assert.equal(s.enabled,false);assert.equal(s.test_allowed,true);
+  await assert.rejects(checkout({...data,test_order:false}),/Sales are closed/);
+  await assert.rejects(checkout({...data,lines:[{...data.lines[0],slug:'real'}]}),/Product unavailable/);
+  const key=randomUUID(),order=(await checkout(data,key)).rows[0].id;assert.equal((await checkout(data,key)).rows[0].id,order);
+  const o=(await db.query<{is_test:boolean;customer_id:string}>('select is_test,customer_id from orders where id=$1',[order])).rows[0];assert.equal(o.is_test,true);assert.equal(o.customer_id,id);
+  await act(order,'confirm',dates);const payment={purpose:'product',kind:'receipt',amount_minor:650000},paymentKey=randomUUID();
+  await act(order,'payment',payment,paymentKey);await act(order,'payment',payment,paymentKey);
+  await assert.rejects(act(order,'cancel'),/Resolve payments/);
+  if(id===owner){await act(order,'ready');await act(order,'complete');assert.equal((await db.query<{status:string}>('select status from product_units where product_id=$1',[sample])).rows[0].status,'available');}
+  else{const refundKey=randomUUID(),refund={...payment,kind:'refund'};await act(order,'payment',refund,refundKey);await act(order,'payment',refund,refundKey);await act(order,'cancel');assert.equal((await db.query('select id from order_payments where order_id=$1',[order])).rows.length,2);}
+ }
+ await db.exec("reset role; select set_config('request.jwt.claim.sub','',false)");
+ assert.deepEqual((await db.query('select commerce_released,business_settings from workshop_settings')).rows,settings);
+ assert.equal((await db.query<{n:number}>('select count(*)::int n from auth.users')).rows[0].n,4);
+ assert.equal((await db.query<{role:string}>('select role from profiles where id=$1',[owner])).rows[0].role,'owner');
+ assert.equal((await db.query<{status:string}>('select status from product_units where product_id=$1',[real])).rows[0].status,'available');
+ await user(buyer);assert.equal((await db.query('select id from orders')).rows.length,0);
+ await assert.rejects(db.query('insert into orders(customer_id,is_test,currency,total_minor) values($1,true,\'RUB\',0)',[buyer]),{code:'42501'});
+});
