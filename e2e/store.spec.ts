@@ -45,7 +45,7 @@ test("поиск, фильтр доступности и избранное ра
   await expect.poll(() => galleryPhoto.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Увеличить фотографию" }).click();
   const zoom = page.getByRole("dialog", { name: "Токийское кафе" });
-  await expect(zoom.getByRole("img")).toBeVisible();
+  await expect(zoom.locator(".yarl__slide_current").getByRole("img")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(zoom).toHaveCount(0);
   await page.getByRole("button", { name: "Удалить из избранного: Токийское кафе", exact: true }).click();

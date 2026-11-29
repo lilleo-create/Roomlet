@@ -108,3 +108,46 @@ test('Commerce: реальные заказы, резерв и деньги',asy
   await act(made,'payment',{kind:'receipt',purpose:'product',amount_minor:15001});await act(made,'ready');await act(made,'complete');
  });
 });
+
+test('Commerce admin: возвраты, отмена, повторные операции и отзыв доступа',async t=>{
+ const db=await commerceDb();t.after(()=>db.close());
+ const owner=randomUUID(),admin=randomUUID();
+ await db.query('insert into auth.users(id) values ($1),($2)',[owner,admin]);
+ await db.query("update profiles set role=case when id=$1 then 'owner' else 'admin' end",[owner]);
+ await db.exec(`update workshop_settings set commerce_released=true,business_settings=jsonb_set(business_settings,'{orders}','{"enabled":true,"ready":true,"made":true,"custom":true,"reserve_hours":24,"payment_hours":24}');`);
+ async function user(id:string){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');}
+ const act=(id:string,operation:string,payload:object={},key=randomUUID())=>db.query('select roomlet_order_action($1,$2,$3::jsonb,$4)',[id,operation,JSON.stringify(payload),key]);
+ await user(admin);
+ const data={contact:{name:'Внешний покупатель',phone:'+79990000000',email:''},delivery:{method:'pickup',address:'',comment:''},currency:'RUB',items:[{title:'Тестовый проект',kind:'custom',quantity:1,unit_price_minor:10000}]};
+ const key=randomUUID();const order=(await db.query<{id:string}>('select roomlet_manual_order($1,$2::jsonb) id',[key,JSON.stringify(data)])).rows[0].id;
+ assert.equal((await db.query<{id:string}>('select roomlet_manual_order($1,$2::jsonb) id',[key,JSON.stringify(data)])).rows[0].id,order);
+ const confirmKey=randomUUID(),dates={ready_date:'2027-02-10',handover_date:'2027-02-11'};
+ await act(order,'confirm',dates,confirmKey);await act(order,'confirm',dates,confirmKey);
+ assert.equal((await db.query('select * from order_terms where order_id=$1',[order])).rows.length,2);
+ const receiptKey=randomUUID(),receipt={kind:'receipt',purpose:'product',amount_minor:5000};
+ await act(order,'payment',receipt,receiptKey);await act(order,'payment',receipt,receiptKey);
+ await act(order,'payment',{kind:'receipt',purpose:'delivery',amount_minor:700});
+ const balances=()=>db.query<{paid_minor:number;delivery_paid_minor:number;status:string}>('select paid_minor,delivery_paid_minor,status from orders where id=$1',[order]);
+ assert.equal(Number((await balances()).rows[0].paid_minor),5000);assert.equal(Number((await balances()).rows[0].delivery_paid_minor),700);
+ const before=(await db.query('select * from order_events where order_id=$1',[order])).rows.length;
+ await assert.rejects(act(order,'cancel'),/Resolve payments/);
+ await assert.rejects(act(order,'payment',{kind:'refund',purpose:'product',amount_minor:5001}),/Refund exceeds receipts/);
+ assert.equal((await db.query('select * from order_events where order_id=$1',[order])).rows.length,before);
+ assert.equal((await balances()).rows[0].status,'confirmed');
+ const refundKey=randomUUID(),refund={kind:'refund',purpose:'product',amount_minor:5000};
+ await act(order,'payment',refund,refundKey);await act(order,'payment',refund,refundKey);
+ assert.equal(Number((await balances()).rows[0].paid_minor),0);
+ await assert.rejects(act(order,'payment',refund),/Refund exceeds receipts/);
+ await assert.rejects(act(order,'cancel'),/Resolve payments/);
+ await act(order,'payment',{kind:'refund',purpose:'delivery',amount_minor:700});
+ const cancelKey=randomUUID();await act(order,'cancel',{},cancelKey);await act(order,'cancel',{},cancelKey);
+ assert.equal((await balances()).rows[0].status,'cancelled');
+ assert.equal((await db.query('select * from order_payments where order_id=$1',[order])).rows.length,4);
+ assert.equal((await db.query("select * from order_events where order_id=$1 and kind='cancel'",[order])).rows.length,1);
+ await assert.rejects(db.query('delete from order_payments where order_id=$1',[order]),{code:'42501'});
+ await db.exec("reset role; select set_config('request.jwt.claim.sub','',false)");
+ await db.query("update profiles set role='customer' where id=$1",[admin]);await user(admin);
+ await assert.rejects(act(order,'payment',receipt,receiptKey),{code:'42501'});
+ assert.equal((await db.query('select * from orders where id=$1',[order])).rows.length,0);
+ await db.exec('reset role');assert.equal((await db.query<{role:string}>('select role from profiles where id=$1',[owner])).rows[0].role,'owner');
+});

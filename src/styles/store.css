@@ -114,8 +114,6 @@
 button.store-gallery-main { cursor: zoom-in; }
 .store-gallery-main > .store-zoom-icon { position: absolute; display: grid; place-items: center; bottom: 12px; right: 12px; border-radius: 50%; width: 44px; height: 44px; background: var(--surface); color: var(--ink); }
 .store-gallery-thumbs { margin-top: 10px; }
-.store-zoom { max-height: 65dvh; width: 100%; overflow: auto; }
-.store-zoom img { display: block; width: max(1200px,150%); height: auto; max-width: none; }
 .store-product-id { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .store-product-info { min-width: 0; }
 .store-product-info h1 { margin: 18px 0 12px; font-size: clamp(28px, 3.5vw, 52px); }
@@ -204,7 +202,6 @@ button.store-gallery-main { cursor: zoom-in; }
   .store-primary-link, .store-heart { transition: background-color 160ms, color 160ms; }
 }
 
-.store-zoom { position: relative; min-height: 140px; }
 .store-loading-card { height: auto; aspect-ratio: var(--product-photo-ratio); }
 .store-product-info h1, .store-card h3, .store-specs dd, .store-description { overflow-wrap: anywhere; }
 .store-gallery-thumbs { flex-wrap: wrap; }

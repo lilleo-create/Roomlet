@@ -9,6 +9,10 @@ const connection=new PgliteConnection({url:resolve('.roomlet-demo/database')});
 const db=connection.driver;
 try{
  await migratePreview(db);
+ if(process.argv.includes('--regression')){
+  await db.exec("begin; update public.workshop_settings set commerce_released=false,business_settings=jsonb_set(business_settings,'{orders,enabled}','false'); update public.products set status='draft' where id='04420000-0000-4000-8000-000000000001'; commit;");
+  console.log('Local closed-sales regression state ready; production untouched.');
+ } else {
  await db.exec(`begin;
  update public.workshop_settings set commerce_released=true,business_settings=jsonb_set(business_settings,'{orders}',
  '{"enabled":true,"ready":true,"made":true,"custom":false,"reserve_hours":24,"payment_hours":24,"sketch":true}');
@@ -19,8 +23,7 @@ try{
  insert into public.product_offers(product_id,price_minor,currency,made_to_order,requires_sketch)
  values('04420000-0000-4000-8000-000000000001',650000,'RUB',true,false) on conflict(product_id) do nothing;
  insert into public.product_costs(product_id,cost_minor,planned_minutes) values('04420000-0000-4000-8000-000000000001',200000,240) on conflict(product_id) do nothing;
- insert into public.product_units(product_id) select '04420000-0000-4000-8000-000000000001' from generate_series(1,6)
- where not exists(select 1 from public.product_units where product_id='04420000-0000-4000-8000-000000000001');
+ insert into public.product_units(product_id) select '04420000-0000-4000-8000-000000000001' from generate_series(1,greatest(0,6-(select count(*)::int from public.product_units where product_id='04420000-0000-4000-8000-000000000001' and status='available')));
  commit;`);
  // Reuse a local fixture photograph; Storage path must stay owned by its product.
  const source=(await db.query("select storage_path from public.product_media where product_id<>'04420000-0000-4000-8000-000000000001' order by id limit 1")).rows[0]?.storage_path;
@@ -33,4 +36,5 @@ try{
   await db.query("insert into storage.objects(bucket_id,name) values('product-media',$1) on conflict do nothing",[target]);
  }
  console.log('Local commerce fixture ready; production untouched.');
+ }
 }finally{await connection.close();}

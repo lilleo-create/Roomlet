@@ -57,8 +57,8 @@ for (const role of ["customer", "maker", "owner"] as const) {
     const account = (await previewAccounts(baseURL)).find(entry => entry.role === role);
     test.skip(!account, "Нужна тестовая учётная запись этой роли в локальном предпросмотре");
     await page.goto("/profile/login");
-    await page.getByLabel("Электронная почта").fill(account!.email);
-    await page.getByLabel("Пароль", { exact: true }).fill(account!.password);
+    await page.getByLabel("Электронная почта").filter({visible:true}).fill(account!.email);
+    await page.getByLabel("Пароль", { exact: true }).filter({visible:true}).fill(account!.password);
     await page.getByRole("button", { name: "Войти", exact: true }).click();
     await expect(page.getByRole("button", { name: "Выйти из аккаунта" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Roomlet Studio/ })).toHaveCount(role === "customer" ? 0 : 1);

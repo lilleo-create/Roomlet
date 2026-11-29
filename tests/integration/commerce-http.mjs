@@ -24,3 +24,17 @@ try{
 }finally{
  for(const id of ids){const result=await owner.rpc('roomlet_order_action',{p_order:id,p_action:'cancel',p_data:{},p_key:randomUUID()});assert.equal(result.error,null);}
 }
+
+// Duplicate external delivery of a financial operation must not double the ledger.
+const manual=await owner.rpc('roomlet_manual_order',{p_key:randomUUID(),p_data:{contact:{name:'QA duplicate payment',phone:'+79990000003',email:''},delivery:{method:'pickup',address:'',comment:''},currency:'RUB',items:[{title:'QA concurrency',kind:'custom',quantity:1,unit_price_minor:10000}]}});
+assert.equal(manual.error,null);const financial=manual.data;
+const action=(p_action,p_data,p_key=randomUUID())=>owner.rpc('roomlet_order_action',{p_order:financial,p_action,p_data,p_key});
+assert.equal((await action('confirm',{ready_date:day,handover_date:day})).error,null);
+for(const kind of ['receipt','refund']){
+ const key=randomUUID(),data={kind,purpose:'product',amount_minor:5000};
+ const replies=await Promise.all([action('payment',data,key),action('payment',data,key)]);assert.ok(replies.every(r=>!r.error));
+ const ledger=await owner.from('order_payments').select('id').eq('order_id',financial).eq('kind',kind);assert.equal(ledger.error,null);assert.equal(ledger.data.length,1);
+}
+assert.equal((await action('cancel',{})).error,null);
+const balance=await owner.from('orders').select('paid_minor,status').eq('id',financial).single();assert.equal(balance.error,null);assert.equal(balance.data.paid_minor,0);assert.equal(balance.data.status,'cancelled');
+console.log('PASS: concurrent duplicate receipts/refunds create one operation each; cancellation preserves a zero balance.');

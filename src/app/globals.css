@@ -10,3 +10,5 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled), select { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+.roomlet-noscript { margin: 0; padding: 20px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--ink); }

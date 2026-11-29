@@ -27,17 +27,21 @@ test("на компьютере Escape возвращает на предыду�
   await expect(page.getByRole("heading", { name: "С возвращением." })).toBeVisible();
 });
 
-test.describe("отправка формы до загрузки JavaScript", () => {
+test.describe("браузер без JavaScript", () => {
   test.use({ javaScriptEnabled: false });
-  test("сервер возвращает ошибку входа и остаётся доступен", async ({ page, baseURL }) => {
-    test.skip(!baseURL || !["http://127.0.0.1:3211", "http://localhost:3211"].includes(new URL(baseURL).origin),
-      "Проверка неверного пароля выполняется в локальной демобазе.");
-    await page.goto("/profile/login");
-    await page.getByLabel("Электронная почта").fill("phase23-no-account@roomlet.local");
-    await page.getByLabel("Пароль", { exact: true }).fill("test-password");
-    await page.getByRole("button", { name: "Войти", exact: true }).click();
-    await expect(page.getByRole("alert")).toContainText("Проверьте почту и пароль");
-    await page.goto("/catalog");
-    await expect(page.getByRole("heading", { name: "Каталог", exact: true })).toBeVisible();
+  test("показывает требование включить JavaScript вместо обещания рабочего входа", async ({ page }) => {
+    const response=await page.goto("/profile/login");
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("alert")).toContainText("включите JavaScript");
   });
+});
+
+test("неверный пароль не открывает сессию и не мешает переходу в каталог", async ({page,baseURL})=>{
+  expect(new URL(baseURL!).hostname).toMatch(/^(127\.0\.0\.1|localhost)$/);
+  await page.goto('/profile/login');
+  await page.getByLabel('Электронная почта').fill('phase23-no-account@roomlet.local');
+  await page.getByLabel('Пароль',{exact:true}).fill('test-password');
+  await page.getByRole('button',{name:'Войти',exact:true}).click();
+  await expect(page.getByRole('alert').filter({hasText:'Проверьте почту и пароль'})).toBeVisible();
+  await page.goto('/catalog');await expect(page.getByRole('heading',{name:'Каталог',exact:true})).toBeVisible();
 });

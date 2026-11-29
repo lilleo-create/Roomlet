@@ -31,3 +31,33 @@ test('реальный заказ: корзина → подтверждение
  await page.goto('/studio/orders');await expect(page).not.toHaveURL(/\/studio\/orders$/);
  await studio.goto('/studio/orders/new');await expect(studio.getByRole('heading',{name:'Новый заказ'})).toBeVisible();await studio.setViewportSize({width:390,height:844});await studio.screenshot({path:resolve(evidence,'manual-order-390.png'),fullPage:true});await studio.getByLabel('Имя',{exact:true}).fill('Внешний покупатель QA');await studio.getByLabel('Телефон',{exact:true}).fill('+79990000001');await studio.getByLabel('Название изделия',{exact:true}).fill('Комната по индивидуальному эскизу');await studio.getByLabel('Цена за единицу').fill('17000');await studio.getByRole('button',{name:'Создать заказ',exact:true}).click();await expect(studio).toHaveURL(/\/studio\/orders\/[a-f0-9-]{36}$/);await expect(studio.getByText('Внешний покупатель QA',{exact:true})).toBeVisible();await studio.close();
 });
+
+test('admin: финансовые операции, возврат и отмена через Studio',async({page,baseURL})=>{
+ test.setTimeout(90000);expect(baseURL).toBe('http://127.0.0.1:3211');
+ const {createClient}=await import('@supabase/supabase-js');const {randomUUID}=await import('node:crypto');
+ const accounts=JSON.parse(await readFile('.roomlet-demo/accounts.json','utf8')) as {role:string;email:string;password:string}[];
+ const keys=JSON.parse(await readFile('.roomlet-demo/credentials.json','utf8'));
+ const client=()=>createClient('http://127.0.0.1:54331',keys.publishableKey,{auth:{persistSession:false,autoRefreshToken:false}});
+ const owner=client(),admin=client(),ownerAccount=accounts.find(a=>a.role==='owner')!,maker=accounts.find(a=>a.role==='maker')!;
+ expect((await owner.auth.signInWithPassword(ownerAccount)).error).toBeNull();const auth=await admin.auth.signInWithPassword(maker);expect(auth.error).toBeNull();const id=auth.data.user!.id;
+ const initial=await owner.rpc('roomlet_team_member',{p_user_id:id});expect(initial.error).toBeNull();expect(initial.data!.member_role).toBe('maker');
+ expect((await owner.rpc('roomlet_change_member_access',{p_user_id:id,p_role:'admin',p_permissions:[],p_expected_role:'maker',p_version:initial.data!.updated_at})).error).toBeNull();
+ try{
+  const payload={contact:{name:'QA admin возврат',phone:'+79990000002',email:''},delivery:{method:'pickup',address:'',comment:''},currency:'RUB',items:[{title:'QA ручной проект',kind:'custom',quantity:1,unit_price_minor:10000}]};
+  const created=await admin.rpc('roomlet_manual_order',{p_key:randomUUID(),p_data:payload});expect(created.error).toBeNull();const order=created.data;
+  const day=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+  expect((await admin.rpc('roomlet_order_action',{p_order:order,p_action:'confirm',p_data:{ready_date:day,handover_date:day},p_key:randomUUID()})).error).toBeNull();
+  await page.goto('/profile/login');await page.getByLabel('Электронная почта').fill(maker.email);await page.getByLabel('Пароль',{exact:true}).fill(maker.password);await page.getByRole('button',{name:'Войти',exact:true}).click();await expect(page).toHaveURL(/\/profile$/);
+  await page.goto('/studio/orders/'+order);await page.getByText('Записать поступление или возврат',{exact:true}).click();
+  const record=async()=>{await page.getByRole('button',{name:'Записать платёж',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Подтвердить',exact:true}).click();await expect(page.getByRole('dialog')).toBeHidden();};
+  await page.getByLabel('Сумма, RUB').fill('100');await record();await expect(page.getByRole('button',{name:'Отменить заказ',exact:true})).toBeDisabled();
+  await page.getByLabel('Операция',{exact:true}).selectOption('refund');await record();await expect(page.getByRole('button',{name:'Отменить заказ',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Отменить заказ',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Подтвердить',exact:true}).click();await expect(page.getByRole('dialog')).toBeHidden();
+  const result=await admin.from('orders').select('status,paid_minor,delivery_paid_minor').eq('id',order).single();expect(result.error).toBeNull();expect(result.data).toEqual({status:'cancelled',paid_minor:0,delivery_paid_minor:0});
+  expect((await admin.from('order_payments').select('id').eq('order_id',order)).data).toHaveLength(2);
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:resolve(evidence,'admin-refund-390.png'),fullPage:true});
+ } finally{
+  const current=await owner.rpc('roomlet_team_member',{p_user_id:id});
+  expect((await owner.rpc('roomlet_change_member_access',{p_user_id:id,p_role:'maker',p_permissions:initial.data!.permissions,p_expected_role:'admin',p_version:current.data!.updated_at})).error).toBeNull();
+ }
+});

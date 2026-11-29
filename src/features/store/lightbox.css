@@ -1,0 +1,26 @@
+.roomlet-lightbox {
+ --yarl__color_backdrop: #151515;
+ --yarl__color_button: #FCFAF6;
+ --yarl__color_button_active: #FFFFFF;
+ --yarl__button_filter: none;
+ --yarl__icon_size: 26px;
+ --yarl__button_padding: 11px;
+ --roomlet-gallery-top: max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px),var(--tg-content-safe-area-inset-top,0px));
+ --roomlet-gallery-bottom: max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px),var(--tg-content-safe-area-inset-bottom,0px));
+ --roomlet-gallery-left: max(env(safe-area-inset-left,0px),var(--tg-safe-area-inset-left,0px),var(--tg-content-safe-area-inset-left,0px));
+ --roomlet-gallery-right: max(env(safe-area-inset-right,0px),var(--tg-safe-area-inset-right,0px),var(--tg-content-safe-area-inset-right,0px));
+ background:#151515;
+ height: 100dvh;
+ height: min(100dvh,var(--tg-viewport-stable-height,100dvh));
+ bottom: auto;
+}
+.roomlet-lightbox .yarl__container { left:var(--roomlet-gallery-left); right:var(--roomlet-gallery-right); }
+.roomlet-lightbox .yarl__carousel { margin-top: calc(64px + var(--roomlet-gallery-top)); height: calc(100% - 80px - var(--roomlet-gallery-top) - var(--roomlet-gallery-bottom)); }
+.roomlet-lightbox .yarl__toolbar { top: var(--roomlet-gallery-top); right:0; }
+.roomlet-lightbox .yarl__counter { top: var(--roomlet-gallery-top); left:12px; height: 64px; display:flex; align-items:center; padding:0; color:#FCFAF6; font-size:14px; filter:none; }
+.roomlet-lightbox .yarl__button { min-width:48px; min-height:48px; border-radius:8px; }
+.roomlet-lightbox .yarl__button:focus-visible { outline:2px solid #8A8378; outline-offset:-3px; }
+.roomlet-lightbox .yarl__slide_error { width:auto; height:auto; }
+.roomlet-lightbox-error { line-height:1.5; display:flex; align-items:center; gap:12px; color:#D8D1C7; font-size:14px; white-space:nowrap; }
+body.yarl__no_scroll .store-bottom-nav, body.yarl__no_scroll .store-purchase-bar { visibility:hidden; }
+@media (pointer:coarse) and (max-width:760px) { .roomlet-lightbox .yarl__navigation_prev, .roomlet-lightbox .yarl__navigation_next { display:none; } }

@@ -12,5 +12,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#F6F2EA" };
 
 export default function RootLayout({children}: Readonly<{children: React.ReactNode}>) {
-  return <html lang="ru"><body>{children}</body></html>;
+  return <html lang="ru"><body><noscript><p className="roomlet-noscript" role="alert">Для работы Roomlet включите JavaScript в настройках браузера и обновите страницу.</p></noscript>{children}</body></html>;
 }
