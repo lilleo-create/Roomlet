@@ -10,8 +10,10 @@ import { startsFromDays, windowLabel } from "@/features/booking/calendar";
 import { track } from "@/lib/analytics";
 import { findProduct, type Product } from "./products";
 import { lineKey, useStore } from "./StoreProvider";
+import {Checkout} from '@/features/orders/Checkout';
+import type {BuyerContact,CheckoutSettings} from '@/features/orders/model';
 
-export function CartPage({ products }: { products: Product[] }) {
+export function CartPage({ products,settings,contact }: { products: Product[];settings:CheckoutSettings;contact:BuyerContact|null }) {
   const { cart, removeLine, submitRequest, demo,ready,loadError } = useStore();
   const [checkout, setCheckout] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -63,10 +65,10 @@ export function CartPage({ products }: { products: Product[] }) {
           <div><Link href={`/product/${line.slug}`}>{product.title}</Link><p>{product.status!=='active'||(line.mode==='ready'?!product.ready:!product.made)?'Сейчас недоступно':line.mode === "ready" ? "Готовый экземпляр" : `Под заказ · ${line.window}`}</p><ProductPrice product={product} /></div>
           <IconButton label={`Удалить: ${product.title}`} onClick={() => { removeLine(lineKey(line)); setError(""); }}><Trash2 size={17} /></IconButton>
         </article>;})}</div>
-        {totals.size > 0 && <div className="store-total"><span>Итого</span><div className="store-total-amounts">
+        {totals.size > 0 && (demo||!checkout) && <div className="store-total"><span>Итого</span><div className="store-total-amounts">
           {Array.from(totals, ([currency, priceMinor]) => <ProductPrice key={currency} product={{currency, priceMinor}} />)}
         </div></div>}
-        {!demo ? <p className="store-small">Приём заказов пока закрыт. Изделия сохранены в корзине, цены и наличие обновляются при открытии.</p> : checkout ? <form className="store-form" onSubmit={submit}><h2>Демонстрационная заявка</h2>
+        {!demo ? <Checkout products={products} settings={settings} contact={contact} onOpen={()=>setCheckout(true)}/> : checkout ? <form className="store-form" onSubmit={submit}><h2>Демонстрационная заявка</h2>
           <p>Контакт нужен для примера оформления. Он останется только в форме.</p>
           <Input label="Контакт" name="contact" placeholder="Имя пользователя или электронная почта" required maxLength={120} autoComplete="off" />
           <Select name="method" label="Способ получения"><option>Самовывоз</option><option>Доставка</option></Select>

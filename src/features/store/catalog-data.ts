@@ -3,8 +3,9 @@ import { createCatalogClient } from "@/lib/supabase/public";
 import { toProduct, type CatalogRecord } from "./catalog-record";
 import type { Product } from "./products";
 import { localDemoEnabled } from "@/lib/supabase/config";
+import {checkoutSettings} from '@/features/orders/data';
 
-export async function isDemoCatalog() { return localDemoEnabled(); }
+export async function isDemoCatalog() { return localDemoEnabled() && !(await checkoutSettings()).released; }
 
 export async function loadCatalog({ slug, limit }: { slug?: string; limit?: number } = {}): Promise<Product[]> {
   const client = await createCatalogClient();

@@ -70,7 +70,7 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     await db.exec('reset role');
   });
   await t.test("на всех прикладных таблицах включена RLS, регистрация создаёт клиента",async()=>{
-    assert.equal((await db.query<{n:number}>("select count(*)::int n from pg_tables where schemaname='public' and rowsecurity")).rows[0].n,18);
+    assert.equal((await db.query<{n:number}>("select count(*)::int n from pg_tables where schemaname='public' and not rowsecurity")).rows[0].n,0);
     await asUser(customer);
     assert.deepEqual((await db.query("select role from profiles")).rows,[{role:"customer"}]);
     assert.deepEqual((await db.query("select id from orders")).rows,[]);

@@ -3,6 +3,7 @@ import {requireStaff,requirePermission} from './session';
 import {readWorkshop} from './workshop';
 import {defaultBusiness,type Business} from './settings-model';
 import {resolveSupportUsername} from '@/lib/telegram/support';
+import {checkoutSettings} from '@/features/orders/data';
 export async function readSettings(){
   await requirePermission('calendar');
   const workshop=await readWorkshop();const {supabase,role}=await requireStaff();
@@ -15,7 +16,7 @@ export async function readSettings(){
   const business=Object.fromEntries(Object.entries(defaultBusiness).map(([k,v])=>[k,{...v,...config.data?.[k]}])) as Business;
   business.workshop.currency=workshop.currency;
   business.communications.telegram=resolveSupportUsername(workshop.telegramSupport,process.env.TELEGRAM_SUPPORT_USERNAME)??'';
-  return {workshop,business:role!=='maker'?business:null,version:stamp.data.updated_at as string,
+  return {workshop,commerceReleased:(await checkoutSettings()).released,business:role!=='maker'?business:null,version:stamp.data.updated_at as string,
     schedule:{timezone:workshop.timezone,buffer:workshop.bufferMinutes,days:hours.data as {weekday:number;minutes:number;preferred_minutes:number}[]},jobs:jobs.data as {id:string;starts_at:string|null;ends_at:string|null}[]};
 }
 export type SettingsData=Awaited<ReturnType<typeof readSettings>>;

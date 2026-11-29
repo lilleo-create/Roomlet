@@ -7,6 +7,7 @@ export async function startPreviewWeb(publishableKey) {
     NODE_ENV: "production",
     ROOMLET_EMBEDDED_BUILD: "1",
     ROOMLET_DEMO_MODE: "true",
+    ROOMLET_SITE_URL: `http://${hostname}:${port}`,
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54331",
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
   });

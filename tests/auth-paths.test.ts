@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { authDestination, authHref, authMailOrigin } from "../src/features/profile/auth-paths.ts";
 
 test("email onboarding preserves supported store destinations and query filters", () => {
-  for (const next of ["/", "/profile/orders", "/profile/settings", "/profile/notifications", "/catalog?availability=made", "/product/night-library"]) {
+  for (const next of ["/", "/profile/orders", "/profile/orders/33333333-3333-4333-8333-333333333333", "/profile/settings", "/profile/notifications", "/catalog?availability=made", "/product/night-library"]) {
     assert.equal(authDestination(next), next);
     assert.equal(new URL(authHref("register", next), "https://roomlet.test").searchParams.get("next"), next);
   }

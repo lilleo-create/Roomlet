@@ -5,7 +5,7 @@ const storePages = new Set(["/", "/mini/link", "/profile/telegram", "/profile/em
 export function authDestination(value: unknown): string {
   if (typeof value !== "string" || value.length > 512 || !value.startsWith("/") || /[\\\s#%]/.test(value)) return "/profile";
   const [path, query] = value.split("?");
-  if (!storePages.has(path) && !/^\/product\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)) return "/profile";
+  if (!storePages.has(path) && !/^\/product\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path) && !/^\/profile\/orders\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path)) return "/profile";
   if (!query) return path;
   if (path === "/catalog" && /^availability=(all|ready|made|upcoming|archive)$/.test(query) && value === path + "?" + query) return value;
   return path;

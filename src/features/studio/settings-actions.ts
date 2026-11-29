@@ -3,6 +3,7 @@ import {revalidatePath} from 'next/cache';
 import {requireStaff} from './session';
 import {validateSection} from './settings-model';
 import {validDate} from '@/features/booking/calendar';
+import {checkoutSettings} from '@/features/orders/data';
 export type SettingsResult={error?:string;version?:string;value?:Record<string,unknown>;saved?:boolean};
 export async function saveSection(_state:SettingsResult,form:FormData):Promise<SettingsResult>{
   const {supabase,role}=await requireStaff();
@@ -10,7 +11,7 @@ export async function saveSection(_state:SettingsResult,form:FormData):Promise<S
   try{
     const section=String(form.get('section'));
     const raw=String(form.get('payload')??'');if(raw.length>20000)throw Error('Слишком много данных.');
-    const value=validateSection(section,JSON.parse(raw));
+    const value=validateSection(section,JSON.parse(raw),(await checkoutSettings()).released);
     const {data,error}=await supabase.rpc('save_workshop_section',{p_section:section,p_value:value,p_version:String(form.get('version'))});
     if(error)return {error:error.code==='40001'?'Настройки уже изменены в другом окне. Обновите страницу перед сохранением.':error.code==='23514'?'Есть запланированное производство. Сначала согласуйте изменение его расписания.':'Не удалось сохранить. Проверьте значения и попробуйте снова.'};
     revalidatePath('/studio','layout');revalidatePath('/profile');
