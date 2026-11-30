@@ -5,6 +5,7 @@ import {commerceDb} from './helpers/commerce-db.ts';
 
 test('Calendar: shared capacity, atomic appointments and production holds',async t=>{
  const db=await commerceDb();t.after(()=>db.close());
+ assert.equal((await db.query<{mode:string}>("select provolatile as mode from pg_proc where oid='public.roomlet_calendar_people()'::regprocedure")).rows[0].mode,'v','PostgREST must use a writable transaction for the permission row lock');
  const owner=randomUUID(),admin=randomUUID(),buyer=randomUUID(),other=randomUUID(),maker=randomUUID();
  await db.query('insert into auth.users(id,email_confirmed_at) values ($1,now()),($2,now()),($3,now()),($4,now()),($5,now())',[owner,admin,buyer,other,maker]);
  await db.query("update profiles set role=case when id=$1 then 'owner' when id=$2 then 'admin' when id=$3 then 'maker' else 'customer' end",[owner,admin,maker]);
