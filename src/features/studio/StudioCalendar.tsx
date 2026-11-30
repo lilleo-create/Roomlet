@@ -1,48 +1,32 @@
-"use client";
-
-import { useState } from "react";
-import Link from "next/link";
-import { EmptyState, PageHeading } from "@/components/ui";
-import { AvailabilityCalendar, type Availability } from "../booking/AvailabilityCalendar";
-import { dayOfWeek, fullDay, todayInStudio } from "../booking/calendar";
-import { useClock } from "../booking/useClock";
-import type { Workshop } from "./workshop";
-
-export function StudioCalendar({ today: initialToday, workshop }: { today: string; workshop: Workshop }) {
-  const clock = useClock();
-  const today = clock ? todayInStudio(clock.now, workshop.timezone) : initialToday;
-  const [selection, setSelection] = useState<string | null>(null);
-  const [view, setView] = useState<string | null>(null);
-  const [mode, setMode] = useState<"week" | "month">("month");
-  const day = selection ?? today;
-  const blocks = workshop.blocks.filter(block => day >= block.start_date && day <= block.end_date);
-  const settings = <Link className="rs-block" href={"/studio/settings?day=" + day}>Управлять периодом</Link>;
-
-  function availability(date: string): Availability {
-    if (workshop.blocks.some(b => date >= b.start_date && date <= b.end_date)) return { marker: "blocked", label: "Заблокировано" };
-    const minutes = workshop.hours.find(h => h.weekday === dayOfWeek(date) + 1)?.minutes ?? 0;
-    if (!minutes) return { marker: "unavailable", label: "Выходной" };
-    const free = Math.max(0, minutes - workshop.bufferMinutes);
-    return free ? { marker: "free", label: free + " мин свободно по графику" }
-      : { marker: "unavailable", label: "Свободного времени нет" };
-  }
-
-  return <>
-    <PageHeading title="Календарь" action={<div className="rs-switch" role="group" aria-label="Вид календаря">
-      {(["month", "week"] as const).map(item => <button type="button" key={item} aria-pressed={mode === item}
-        onClick={() => setMode(item)}>{item === "month" ? "Месяц" : "Неделя"}</button>)}
-    </div>}/>
-    <div className="rs-cal-layout">
-      <section className="rs-cal-main" aria-label="График мастерской">
-        <AvailabilityCalendar anchor={view ?? day} selected={day} today={today} mode={mode}
-          onPick={date => { setSelection(date === today ? null : date); setView(null); }} onNavigate={setView}
-          availability={availability} legend={{ free: "Свободно", unavailable: "Нет времени", blocked: "Блокировка" }}/>
-        <button type="button" className="bk-clear" onClick={() => { setView(null); setSelection(null); }}>К сегодняшнему дню</button>
-      </section>
-      <section className="rs-selected" aria-live="polite"><p className="rs-cap">{workshop.timezone}</p><h2>{fullDay(day)}</h2>
-        {blocks.length ? <><p>{availability(day).label}</p>{blocks.map(b => b.reason && <p key={b.id}>{b.reason}</p>)}{settings}</>
-          : <EmptyState variant="calendar" heading="h3" title="На этот день ничего не запланировано" description={availability(day).label} action={settings}/>}
-      </section>
-    </div>
-  </>;
+'use client';
+import {useEffect,useState,useTransition} from 'react';
+import Link from 'next/link';
+import {Button,Dialog,PageHeading,Select} from '@/components/ui';
+import {AvailabilityCalendar,type Availability} from '@/features/booking/AvailabilityCalendar';
+import {addDays,fullDay,monthDates,todayInStudio,weekDates} from '@/features/booking/calendar';
+import {useClock} from '@/features/booking/useClock';
+import type {Workshop} from './workshop';
+import {calendarRange} from '@/features/production/actions';
+import {hours,type CalendarData,type Allocation} from '@/features/production/model';
+import {AppointmentCard} from '@/features/production/AppointmentCard';
+import {RecordWork} from '@/features/production/RecordWork';
+import {ProductionPlanner} from '@/features/production/ProductionPlanner';
+import '@/styles/production.css';
+export function StudioCalendar({today:initialToday,workshop,people}:{today:string;workshop:Workshop;people:{id:string;name:string}[]}){
+ const clock=useClock(),today=clock?todayInStudio(clock.now,workshop.timezone):initialToday;
+ const [selected,setDay]=useState<string|null>(null),[view,setAnchor]=useState<string|null>(null),[mode,setMode]=useState<'day'|'week'|'month'>('month'),[maker,setMaker]=useState(people[0]?.id??'');
+ const [data,setData]=useState<CalendarData|null>(null),[error,setError]=useState(''),[pending,startTransition]=useTransition(),[revision,setRevision]=useState(0),[editing,setEditing]=useState<Allocation|null>(null);
+ const day=selected??today,anchor=view??day;
+ const visible=mode==='month'?monthDates(anchor).filter(d=>d.slice(0,7)===anchor.slice(0,7)):mode==='week'?weekDates(anchor):[day],from=visible[0],to=visible[visible.length-1];
+ useEffect(()=>{let active=true;startTransition(async()=>{try{const r=await calendarRange(from,to,maker);if(active){setError(r.error??'');setData(r.data??null);}}catch{if(active){setError('Не удалось загрузить календарь. Повторите запрос.');setData(null);}}});return()=>{active=false;};},[from,to,maker,revision]);
+ function availability(d:string):Availability{const c=data?.days.find(x=>x.day===d);return !c?{marker:'unavailable',label:'Загрузка'}:c.blocked?{marker:'blocked',label:'Закрытый день'}:c.free?{marker:'free',label:hours(c.free)+' свободно'+(c.held?', резерв '+hours(c.held):'')}:{marker:'unavailable',label:c.overload?'Перегрузка '+hours(c.overload):'Нет свободного времени'};}
+ const current=data?.days.find(x=>x.day===day),allocations=data?.allocations.filter(a=>a.work_date===day)??[],appointments=data?.appointments.filter(a=>todayInStudio(new Date(a.starts_at),workshop.timezone)===day)??[];
+ const sums=data?.days.reduce((a,d)=>({capacity:a.capacity+d.work-d.buffer,held:a.held+d.held,confirmed:a.confirmed+d.confirmed+d.appointments,free:a.free+d.free}),{capacity:0,held:0,confirmed:0,free:0});
+ return <><PageHeading title="Календарь" action={<div className="rs-switch" role="group" aria-label="Вид календаря">{(['day','week','month'] as const).map(v=><button key={v} aria-pressed={mode===v} onClick={()=>{setMode(v);setAnchor(day);}}>{v==='day'?'День':v==='week'?'Неделя':'Месяц'}</button>)}</div>}/><div className="pc-toolbar"><Select label="Мастер" value={maker} onChange={e=>setMaker(e.target.value)}>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</Select><p className="pc-muted">{workshop.timezone} · Производство учитывается в часах дня.</p></div>
+ {error&&<p role="alert" className="pc-error">{error} <button className="pc-text" onClick={()=>setRevision(x=>x+1)}>Повторить</button></p>}{pending&&<p role="status">Обновляем расписание…</p>}
+ {sums&&<div className="pc-summary" aria-label="Загрузка выбранного периода">{[['Мощность',sums.capacity],['Занято',sums.confirmed],['Резерв',sums.held],['Свободно',sums.free]].map(([label,value])=><div key={label}><small>{label}</small><strong>{hours(Number(value))}</strong></div>)}</div>}
+ <div className="rs-cal-layout"><section className="rs-cal-main" aria-label="График мастерской">{mode!=='day'?<AvailabilityCalendar anchor={anchor} selected={day} today={today} mode={mode} onPick={d=>{setDay(d);setAnchor(d);}} onNavigate={d=>{setAnchor(d);setDay(d);}} availability={availability} legend={{free:'Есть время',unavailable:'Нет времени',blocked:'Блокировка'}}/>:<div className="pc-day-nav"><Button variant="quiet" onClick={()=>setDay(addDays(day,-1))}>←</Button><strong>{fullDay(day)}</strong><Button variant="quiet" onClick={()=>setDay(addDays(day,1))}>→</Button></div>}<button className="bk-clear" onClick={()=>{setDay(null);setAnchor(null);}}>К сегодняшнему дню</button>{mode==='week'&&data&&<div className="pc-week">{data.days.map(d=><button key={d.day} aria-pressed={day===d.day} onClick={()=>setDay(d.day)}><strong>{fullDay(d.day)}</strong><span>Занято {hours(d.confirmed+d.appointments)} · резерв {hours(d.held)}</span><span>Свободно {hours(d.free)}</span>{d.overload>0&&<span className="pc-error">Перегрузка {hours(d.overload)}</span>}</button>)}</div>}</section>
+ <section className="rs-selected pc-stack" aria-live="polite"><p className="rs-cap">{workshop.timezone}</p><h2>{fullDay(day)}</h2>{current&&<><p>{hours(current.free)} свободно · резерв {hours(current.held)}</p>{current.overload>0&&<p className="pc-warning">Перегрузка: {hours(current.overload)}. Требуется ручной перенос.</p>}</>}{workshop.blocks.filter(b=>b.start_date<=day&&b.end_date>=day).map(b=><p key={b.id}>{b.reason||'Закрытый день'}</p>)}{!pending&&data&&!allocations.length&&!appointments.length&&<p className="pc-muted">На этот день ничего не запланировано.</p>}{allocations.map(a=><article className="pc-event" key={a.id}><small>{a.state==='held'?'Временный резерв':a.state==='done'?'Завершено':'Производство'} · {hours(a.minutes)}</small><h3>{a.title}</h3><Link href={'/studio/orders/'+a.order_id}>Заказ № {a.number}</Link>{['confirmed','done'].includes(a.state)&&a.work_date<=today&&<RecordWork id={a.id} initial={a.actual_minutes} onSaved={()=>setRevision(x=>x+1)}/>}{a.state!=='done'&&<button className="pc-text" onClick={()=>setEditing(a)}>Изменить план</button>}</article>)}{appointments.map(a=><AppointmentCard key={a.id+':'+a.version} appointment={a} staff onSaved={()=>setRevision(x=>x+1)}/>)}<Link className="pc-text" href={'/studio/settings?section=calendar&day='+day}>Настройки и закрытые периоды</Link></section></div>
+ <Dialog open={!!editing} onClose={()=>setEditing(null)} title="Перенести производство">{editing&&<ProductionPlanner item={editing.item_id} title={editing.title} job={editing.job_id} actualMinutes={editing.job_actual_minutes} initialMinutes={editing.planned_minutes} people={people} initialMaker={editing.maker_id} today={today} timezone={workshop.timezone} readyDate={editing.ready_date} onSaved={()=>{setEditing(null);setRevision(x=>x+1);}}/>}</Dialog>
+ </>;
 }

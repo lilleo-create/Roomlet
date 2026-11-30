@@ -34,7 +34,7 @@ export default async function ProfilePage() {
     { label: "Избранное", icon: Heart, href: "/favorites" },
     { label: "Уведомления", icon: Bell, href: account ? "/profile/notifications" : undefined },
     ...((account?.role === "owner" || account?.role === "admin") ? [{ label: "Управление командой", icon: UsersRound, href: "/studio/team" }] : []),
-    { label: "Мои бронирования", icon: CalendarDays },
+    { label: "Мои бронирования", icon: CalendarDays, href: "/consultation" },
     { label: "Связаться с мастерской", icon: Mail, href: contact??undefined },
     ...(account ? [{ label: "Настройки", icon: Settings, href: "/profile/settings" }] : []),
   ];

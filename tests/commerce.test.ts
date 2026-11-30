@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {commerceDb} from './helpers/commerce-db.ts';
 
+async function planOrder(db:Awaited<ReturnType<typeof commerceDb>>,order:string,maker:string){
+ const items=(await db.query<{id:string}>("select id from order_items where order_id=$1 and kind<>'ready'",[order])).rows;
+ for(const item of items){const plan=(await db.query<{p:{day:string;minutes:number}[]}>("select roomlet_production_proposal($1,current_date+2,60,null) p",[maker])).rows[0].p;await db.query('select roomlet_plan_production($1,$2,60,$3::jsonb,$4)',[item.id,maker,JSON.stringify(plan),randomUUID()]);}
+}
 test('Commerce: реальные заказы, резерв и деньги',async t=>{
  const db=await commerceDb();t.after(()=>db.close());
  const owner=randomUUID(),buyer=randomUUID(),other=randomUUID(),maker=randomUUID(),product=randomUUID();
@@ -99,7 +103,7 @@ test('Commerce: реальные заказы, резерв и деньги',asy
  });
  await t.test('изготовление требует половину суммы, начало не резервирует календарные часы',async()=>{
   await user(buyer);const made=(await checkout(randomUUID(),{...data,lines:[{...data.lines[0],mode:'made',quantity:3}]})).rows[0].id;
-  await user(owner);await act(made,'confirm',{ready_date:'2027-02-10',handover_date:'2027-02-11'});
+  await user(owner);await planOrder(db,made,owner);await act(made,'confirm',{ready_date:'2027-02-10',handover_date:'2027-02-11'});
   await assert.rejects(act(made,'start'),/Prepayment/);
   const o=(await db.query<{total_minor:number;deposit_minor:number}>('select total_minor,deposit_minor from orders where id=$1',[made])).rows[0];assert.equal(Number(o.total_minor),30003);assert.equal(Number(o.deposit_minor),15002);
   await act(made,'payment',{kind:'receipt',purpose:'product',amount_minor:15002});await act(made,'start');
@@ -122,7 +126,7 @@ test('Commerce admin: возвраты, отмена, повторные опе�
  const key=randomUUID();const order=(await db.query<{id:string}>('select roomlet_manual_order($1,$2::jsonb) id',[key,JSON.stringify(data)])).rows[0].id;
  assert.equal((await db.query<{id:string}>('select roomlet_manual_order($1,$2::jsonb) id',[key,JSON.stringify(data)])).rows[0].id,order);
  const confirmKey=randomUUID(),dates={ready_date:'2027-02-10',handover_date:'2027-02-11'};
- await act(order,'confirm',dates,confirmKey);await act(order,'confirm',dates,confirmKey);
+ await assert.rejects(act(order,'confirm',dates,confirmKey),/Production plan required/);await planOrder(db,order,admin);await act(order,'confirm',dates,confirmKey);await act(order,'confirm',dates,confirmKey);
  assert.equal((await db.query('select * from order_terms where order_id=$1',[order])).rows.length,2);
  const receiptKey=randomUUID(),receipt={kind:'receipt',purpose:'product',amount_minor:5000};
  await act(order,'payment',receipt,receiptKey);await act(order,'payment',receipt,receiptKey);

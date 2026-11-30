@@ -4,6 +4,7 @@ import {requirePermission} from '@/features/studio/session';
 import {revalidatePath} from 'next/cache';
 
 const messages:Record<string,string>={
+ 'Production plan required before confirmation':'Сначала распределите часы изготовления в плане производства.',
  'Sales are closed':'Приём заказов пока закрыт. Корзина сохранена.',
  'Price changed':'Цена изменилась. Обновите корзину перед оформлением.',
  'Stock unavailable':'Готовых экземпляров уже недостаточно. Обновите заказ.',

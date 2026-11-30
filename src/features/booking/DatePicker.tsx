@@ -6,15 +6,16 @@ import { Dialog } from "@/components/ui";
 import { Calendar } from "./CalendarGrid";
 import { fullDay, type DayKey } from "./calendar";
 
-type Props = { label: string; name: string; today: DayKey; min?: DayKey; timezone?: string };
+type Props = { label: string; name?: string; value?: DayKey | null; onChange?: (day: DayKey | null) => void; today: DayKey; min?: DayKey; timezone?: string };
 
-export function DatePicker({ label, name, today, min, timezone }: Props) {
-  const [value, setValue] = useState<DayKey | null>(null);
+export function DatePicker({ label, name, today, min, timezone, value: controlled, onChange }: Props) {
+  const [localValue, setValue] = useState<DayKey | null>(null);
   const [anchor, setAnchor] = useState(today);
   const [open, setOpen] = useState(false);
   const id = useId();
+  const value = controlled === undefined ? localValue : controlled;
   const selected = value && (!min || value >= min) ? value : null;
-  function choose(day: DayKey | null) { setValue(day); setOpen(false); }
+  function choose(day: DayKey | null) { setValue(day); onChange?.(day); setOpen(false); }
 
   return <div className="ui-field bk-picker">
     <label id={id + "-label"} htmlFor={id}>{label}</label>

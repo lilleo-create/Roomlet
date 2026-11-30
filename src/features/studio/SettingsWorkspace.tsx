@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import {BookingSettings} from '@/features/production/BookingSettings';
 import {useActionState,useEffect,useRef,useState,type ReactNode} from 'react';
 import {ArrowLeft,ArrowRight,Store,Clock3,CalendarDays,ClipboardList,CreditCard,Truck,MessagesSquare,Bell,Plus,Check} from 'lucide-react';
 import {Button,Dialog,Input,Select,Textarea} from '@/components/ui';
@@ -111,7 +112,7 @@ function CalendarSettings({data,initialDay}:{data:SettingsData;initialDay?:strin
   return <div className="ws-form"><p className="ws-note">Закрытые дни недоступны для изготовления. Причины видит только мастерская.</p>
     {upcoming.length?upcoming.map(b=><article className="ws-block" key={b.id}><strong>{fullDay(b.start_date)} — {fullDay(b.end_date)}</strong><small>Обе даты включены</small>{b.reason&&<p>{b.reason}</p>}{owner&&<RemoveBlock id={b.id}/>}</article>):<p className="ws-notice">Будущих блокировок пока нет.</p>}
     {owner&&!open&&<Button onClick={()=>setOpen(true)}><Plus size={18}/>Закрыть период</Button>}
-    {owner&&open&&<AddBlock data={data} initialDay={initialDay} onClose={()=>setOpen(false)}/>}
+    {owner&&open&&<AddBlock data={data} initialDay={initialDay} onClose={()=>setOpen(false)}/>} {owner&&<BookingSettings initial={data.booking} people={data.calendarPeople}/>}
   </div>;
 }
 export function SettingsWorkspace({data,section,initialDay}:{data:SettingsData;section?:string;initialDay?:string}){

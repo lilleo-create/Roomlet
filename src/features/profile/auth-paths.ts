@@ -1,7 +1,7 @@
 export type AuthMode = "login" | "register" | "forgot" | "recover" | "confirm";
 export type AuthQuery = { next?: string; code?: string; token_hash?:string;type?:string;verified?:string;sb_flow_id?: string; local_proof?: string; error_code?: string; success?: string; error?: string; telegram?:string;disconnected?:string };
 
-const storePages = new Set(["/", "/mini/link", "/profile/telegram", "/profile/email", "/profile", "/profile/orders", "/profile/settings", "/profile/notifications", "/catalog", "/cart", "/favorites", "/custom"]);
+const storePages = new Set(["/", "/mini/link", "/profile/telegram", "/profile/email", "/profile", "/profile/orders", "/profile/settings", "/profile/notifications", "/catalog", "/cart", "/favorites", "/custom", "/consultation"]);
 export function authDestination(value: unknown): string {
   if (typeof value !== "string" || value.length > 512 || !value.startsWith("/") || /[\\\s#%]/.test(value)) return "/profile";
   const [path, query] = value.split("?");
