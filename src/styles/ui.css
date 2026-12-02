@@ -172,3 +172,9 @@ a.ui-order:hover h3 { color: var(--primary); }
 .ui-context-note{padding:18px 20px;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
 .ui-context-note strong{font-weight:600}.ui-context-note p{color:var(--muted);font-size:14px;line-height:1.55;margin:6px 0 0}
 @media(min-width:768px){.ui-sheet{inset:0;margin:auto;max-height:calc(100dvh - 48px);border-radius:var(--radius-dialog)}}
+/* Shared reference: quiet type, generous space, outline illustrations. */
+:root{--sage:#7b8475;--sage-soft:#c5ccbe;--h1:600 26px/34px var(--font-display);--h2:600 20px/28px var(--font-display)}
+.ui-empty{padding:40px 12px}.ui-empty-title{font:500 18px/26px var(--font-body)}.ui-empty>p{max-width:390px;margin:12px auto 0;color:var(--muted);font:var(--small)}
+.ui-empty-icon{color:var(--ink);stroke-width:1.1}.ui-empty .ui-state-action{margin-top:22px}.ui-empty-room{max-width:90px;max-height:90px}
+:root{--page-title-size:clamp(26px,2.4vw,34px);--page-title-weight:600}
+.ui-outline-illustration{display:inline-block;position:relative;margin:0 auto 20px;width:80px;height:80px}.ui-outline-illustration .ui-empty-icon{margin:0!important;color:var(--ink)!important}.ui-illustration-seal{position:absolute;right:-5px;bottom:-1px;fill:var(--sage);stroke:var(--surface);stroke-width:1.5}.ui-btn--secondary{border-color:var(--border);font-weight:500;background:transparent}

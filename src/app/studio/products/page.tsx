@@ -15,13 +15,13 @@ export default async function StudioProductsPage({searchParams}: {searchParams:P
     .order("updated_at",{ascending:false}).order("id").range(offset,offset+pageSize);
   const rows=data?.slice(0,pageSize) || [];
   return <StudioShell active="products"><div className="inventory">
-    <PageHeading title="Изделия" action={<Link className="rs-primary" href="/studio/products/new">Создать изделие</Link>} />
+    <PageHeading title="Изделия" description="Ваши работы в магазине. Черновики видны только команде." action={<Link className="rs-primary" href="/studio/products/new">Создать изделие</Link>} />
     {notice==="deleted" && <p className="inventory-note" role="status">Изделие удалено.</p>}
     {notice==="cleanup" && <p className="inventory-note" role="status">Изделие удалено. Часть снятых фотографий требует очистки хранилища.</p>}
     {error ? <ErrorState title="Не удалось загрузить изделия" description="Проверьте соединение и права доступа." action={<RetryPageButton />}/> :
       rows.length ? <div className="inventory-list">{rows.map(row=><Link key={row.id} href={"/studio/products/"+row.id}>
         <strong>{row.title}</strong><StatusTag tone={row.status==="published"?"success":"neutral"}>{statusLabels[row.status as ProductStatus]}</StatusTag><ArrowRight size={18}/>
-      </Link>)}</div> : <EmptyState title={page===1?"Изделий пока нет":"На этой странице изделий нет"} description={page===1?"Создайте карточку и сохраните её как черновик.":undefined}/>}
+      </Link>)}</div> : <EmptyState title={page===1?"Добавьте первую работу":"На этой странице изделий нет"} description={page===1?"Загрузите фотографии миниатюры, укажите цену и опубликуйте её в магазине.":undefined}/>}
     <nav className="inventory-pages" aria-label="Страницы изделий">
       {page>1 && <Link href={"/studio/products?p="+(page-1)}>← Предыдущая</Link>}
       {data && data.length>pageSize && <Link href={"/studio/products?p="+(page+1)}>Следующая →</Link>}

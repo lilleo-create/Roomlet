@@ -44,7 +44,7 @@
 .bk-range-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .bk-range-actions .bk-clear { flex: none; }
 .rs-primary:disabled { color: var(--muted); background: var(--border); cursor: not-allowed; }
-.ui-dialog:has(.bk-calendar) { margin: auto; }
+.ui-dialog:has(> .bk-calendar, > .bk-picker > .bk-calendar) { margin: auto; }
 @container (max-width: 307px) {
   .bk-grid {
     --grid-width: min(308px, calc(100% + var(--calendar-gutters, 0px)));
@@ -57,6 +57,6 @@
   .rs-cal-main { --calendar-gutters: 8px; }
 }
 @media (max-width: 400px) {
-  .ui-dialog:has(.bk-calendar) { width: min(100%, 336px); padding-inline: clamp(0px, calc((100% - 308px) / 2), 14px); --calendar-gutters: 0px; }
-  .ui-dialog:has(.bk-calendar) :is(.ui-dialog-heading, .bk-zone, .bk-calendar-heading, .bk-clear) { margin-inline: 8px; }
+  .ui-dialog:has(> .bk-calendar, > .bk-picker > .bk-calendar) { width: min(100%, 336px); padding-inline: clamp(0px, calc((100% - 308px) / 2), 14px); --calendar-gutters: 0px; }
+  .ui-dialog:has(> .bk-calendar, > .bk-picker > .bk-calendar) :is(.ui-dialog-heading, .bk-zone, .bk-calendar-heading, .bk-clear) { margin-inline: 8px; }
 }

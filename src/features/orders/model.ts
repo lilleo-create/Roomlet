@@ -7,7 +7,7 @@ export type Order = {
  contact:{name:string;phone:string;email:string};delivery:{method:string;address:string;comment:string};
  terms:{timezone:string;packaging_included:boolean;reserve_hours:number;payment_hours:number};terms_version:number;
 };
-export type OrderItem={id:string;title_snapshot:string;kind:string;quantity:number;unit_price_minor:number;details_snapshot:Record<string,unknown>};
+export type OrderItem={id:string;product_id?:string|null;title_snapshot:string;kind:string;quantity:number;unit_price_minor:number;details_snapshot:Record<string,unknown>};
 export type Payment={id:string;kind:string;purpose:string;amount_minor:number;created_at:string;note:string};
 export type OrderEvent={id:number;kind:string;created_at:string;internal:boolean;payload:Record<string,unknown>};
 export type CheckoutSettings={released:boolean;enabled:boolean;test_allowed:boolean;courier:boolean;pickup:boolean;zone:string;timezone:string};

@@ -23,3 +23,9 @@ export function calendarError(message:string){
  if(/access|required/.test(message))return 'Проверьте доступ и заполнение обязательных полей.';
  return 'Не удалось сохранить. Обновите страницу и проверьте выбранные значения.';
 }
+
+export function combineCalendars(calendars:CalendarData[]):CalendarData{
+ const days=new Map<string,CapacityDay>();
+ for(const c of calendars)for(const d of c.days){const prev=days.get(d.day);if(!prev){days.set(d.day,{...d});continue;}days.set(d.day,{day:d.day,work:prev.work+d.work,buffer:prev.buffer+d.buffer,held:prev.held+d.held,confirmed:prev.confirmed+d.confirmed,appointments:prev.appointments+d.appointments,free:prev.free+d.free,overload:prev.overload+d.overload,personal:(prev.personal??0)+(d.personal??0),blocked:prev.blocked&&d.blocked});}
+ return {days:[...days.values()].sort((a,b)=>a.day.localeCompare(b.day)),allocations:[...new Map(calendars.flatMap(c=>c.allocations).map(a=>[a.id,a])).values()],appointments:[...new Map(calendars.flatMap(c=>c.appointments).map(a=>[a.id,a])).values()],blocks:[...new Map(calendars.flatMap(c=>c.blocks??[]).map(b=>[b.id,b])).values()]};
+}

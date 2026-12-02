@@ -26,15 +26,23 @@ export async function todayOverview(){
    }
   }
  }
- let calendar:CalendarData|null=null;
+ let calendar:CalendarData|null=null;let people:{id:string;name:string}[]=[];let makerId="";
  if(canAccess(role,permissions,'calendar')){
-  const people=await calendarPeople();const maker=people.find(p=>p.id===user.id)??people[0];
-  if(maker){const r=await supabase.rpc('roomlet_calendar',{p_from:day,p_to:day,p_maker:maker.id});if(r.error)throw Error('Не удалось загрузить план дня.');calendar=r.data;}
+  people=await calendarPeople();const maker=people.find(p=>p.id===user.id)??people[0];
+  if(maker){makerId=maker.id;const r=await supabase.rpc('roomlet_calendar',{p_from:day,p_to:day,p_maker:maker.id});if(r.error)throw Error('Не удалось загрузить план дня.');calendar=r.data;}
  }
- const setup:{label:string;href:string}[]=[];
+ const setup:{label:string;description:string;href:string;kind:'products'|'schedule'|'booking'}[]=[];
  if(role==='owner'||role==='admin'){
-  if(!workshop.hours.some(h=>h.minutes>0))setup.push({label:'Задать рабочие дни',href:'/studio/settings?section=schedule'});
-  if(!workshop.timezoneConfigured)setup.push({label:'Указать часовой пояс мастерской',href:'/studio/settings?section=schedule'});
+  const [products,config,schedule]=await Promise.all([
+   supabase.from('products').select('id',{count:'exact',head:true}),
+   supabase.rpc('roomlet_workshop_business'),
+   supabase.from('working_hours').select('minutes,windows'),
+  ]);
+  if(products.error||config.error||schedule.error)throw Error('Не удалось проверить подготовку мастерской.');
+  if(!products.count)setup.push({kind:'products',label:'Добавить изделия',description:'Наполните магазин своими работами',href:'/studio/products/new'});
+  if(!workshop.timezoneConfigured||!schedule.data.some(h=>h.minutes>0)||schedule.data.some(h=>h.minutes>0&&(!Array.isArray(h.windows)||!h.windows.length)))setup.push({kind:'schedule',label:'Настроить рабочее время',description:'Определите удобный график',href:'/studio/settings?section=schedule'});
+  const booking=config.data?.booking;
+  if(!booking?.maker_id||!booking?.windows?.length)setup.push({kind:'booking',label:'Настроить консультации',description:'Выберите время общения с клиентами',href:'/studio/settings?section=calendar'});
  }
- return {day,timezone:workshop.timezone,attention,calendar,setup};
+ return {day,timezone:workshop.timezone,attention,calendar,setup,people,maker:makerId};
 }
