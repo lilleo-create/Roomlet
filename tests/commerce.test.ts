@@ -176,10 +176,14 @@ test('Commerce staff QA: закрытые продажи, ограничение
  await db.exec("reset role; select set_config('request.jwt.claim.sub','',false); set role anon");
  assert.equal((await db.query<{s:{test_allowed:boolean}}>('select roomlet_checkout_settings() s')).rows[0].s.test_allowed,false);
  for(const id of [owner,admin]){
-  await user(id);const s=(await db.query<{s:{enabled:boolean;test_allowed:boolean}}>('select roomlet_checkout_settings() s')).rows[0].s;assert.equal(s.enabled,false);assert.equal(s.test_allowed,true);
+  await user(id);const s=(await db.query<{s:{enabled:boolean;test_allowed:boolean}}>('select roomlet_checkout_settings() s')).rows[0].s;assert.equal(s.enabled,false);assert.equal(s.test_allowed,false);
   await assert.rejects(checkout({...data,test_order:false}),/Sales are closed/);
-  await assert.rejects(checkout({...data,lines:[{...data.lines[0],slug:'real'}]}),/Product unavailable/);
-  const key=randomUUID(),order=(await checkout(data,key)).rows[0].id;assert.equal((await checkout(data,key)).rows[0].id,order);
+  await assert.rejects(checkout({...data,lines:[{...data.lines[0],slug:'real'}]}),/Test checkout is closed/);
+  await assert.rejects(checkout(),/Test checkout is closed/);
+  // Historical QA orders are fixtures, not a bypass in the public checkout.
+  const order=randomUUID();await db.exec('reset role');
+  await db.query("insert into orders(id,customer_id,is_test,currency,total_minor,deposit_minor,contact,delivery,terms) values($1,$2,true,'RUB',650000,650000,$3,$4,roomlet_private.order_snapshot())",[order,id,JSON.stringify(data.contact),JSON.stringify(data.delivery)]);
+  await db.query("insert into order_items(order_id,product_id,title_snapshot,kind,quantity,unit_price_minor) values($1,$2,'Образец','ready',1,650000)",[order,sample]);await user(id);
   const o=(await db.query<{is_test:boolean;customer_id:string}>('select is_test,customer_id from orders where id=$1',[order])).rows[0];assert.equal(o.is_test,true);assert.equal(o.customer_id,id);
   await act(order,'confirm',dates);const payment={purpose:'product',kind:'receipt',amount_minor:650000},paymentKey=randomUUID();
   await act(order,'payment',payment,paymentKey);await act(order,'payment',payment,paymentKey);

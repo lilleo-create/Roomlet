@@ -8,7 +8,7 @@ export const defaultBusiness = {
 };
 export type Business=typeof defaultBusiness;
 export type Section=keyof Business|'schedule'|'calendar';
-export type Schedule={timezone:string;buffer:number;days:{weekday:number;minutes:number;preferred_minutes:number}[]};
+export type Schedule={timezone:string;buffer:number;days:{weekday:number;minutes:number;preferred_minutes:number;windows?:{start:string;end:string}[]|null}[]};
 export function capacity(days:number[],buffer:number) {
   const work=days.reduce((a,b)=>a+b,0),available=days.reduce((a,b)=>a+Math.max(0,b-buffer),0);
   return {work,reserve:work-available,capacity:available};
@@ -24,7 +24,9 @@ export function validateSection(section:string,input:unknown,commerceReleased=fa
     new Intl.DateTimeFormat('ru',{timeZone:p.timezone});integer('buffer',0,1440);
     if(!Array.isArray(p.days)||p.days.length!==7)throw Error('Укажите семь дней.');
     const seen=new Set();
-    for(const d of p.days){if(!d||!Number.isInteger(d.weekday)||d.weekday<1||d.weekday>7||seen.has(d.weekday)||!Number.isInteger(d.minutes)||d.minutes<0||d.minutes>1440||!Number.isInteger(d.preferred_minutes)||d.preferred_minutes<1||d.preferred_minutes>1440)throw Error('Проверьте часы каждого дня.');seen.add(d.weekday);}
+    for(const d of p.days){if(!d||!Number.isInteger(d.weekday)||d.weekday<1||d.weekday>7||seen.has(d.weekday)||!Number.isInteger(d.minutes)||d.minutes<0||d.minutes>1440||!Number.isInteger(d.preferred_minutes)||d.preferred_minutes<1||d.preferred_minutes>1440)throw Error('Проверьте часы каждого дня.');seen.add(d.weekday);
+      if(d.windows!=null){if(!Array.isArray(d.windows)||d.windows.length>8)throw Error('Проверьте рабочие интервалы.');let total=0,previous=0;for(const w of [...d.windows].sort((a,b)=>a.start.localeCompare(b.start))){const time=(v:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):NaN;const a=time(w.start),b=time(w.end);if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a||a<previous)throw Error('Проверьте рабочие интервалы.');previous=b;total+=b-a;}if(total<d.minutes)throw Error('Интервалы короче дневного лимита часов.');}
+    }
     return p;
   }
   if(!Object.hasOwn(defaultBusiness,section))throw Error('Выберите раздел настроек.');

@@ -464,8 +464,8 @@ test("Phase 02 · PostgreSQL, RLS и Storage", async t => {
     await db.exec('reset role');await db.query('delete from production_jobs where id=$1',[job]);
     await asUser(owner);
     const block=(await db.query<{id:string}>("insert into blocked_periods(start_date,end_date) values('2041-02-01','2041-02-03') returning id")).rows[0].id;
-    await assert.rejects(db.query("insert into blocked_periods(start_date,end_date) values('2041-02-03','2041-02-04')"),{code:'23P01'});
-    await db.query('delete from blocked_periods where id=$1',[block]);
+    const overlapping=(await db.query<{id:string}>("insert into blocked_periods(start_date,end_date) values('2041-02-03','2041-02-04') returning id")).rows[0].id;
+    await db.query("select roomlet_personal_time($1,'{\"cancel\":true}',gen_random_uuid())",[block]);await db.query("select roomlet_personal_time($1,'{\"cancel\":true}',gen_random_uuid())",[overlapping]);
     await asUser(maker);const visible=await db.query<{data:Record<string,unknown>}>('select roomlet_workshop_business() as data');assert.deepEqual(visible.rows[0].data,{});
     await asUser(customer);await assert.rejects(db.query('select roomlet_workshop_business()'),{code:'42501'});
     await db.exec('reset role');

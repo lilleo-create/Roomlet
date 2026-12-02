@@ -23,7 +23,7 @@ export async function changeBlock(_state:SettingsResult,form:FormData):Promise<S
   if(role==='maker')return {error:'Блокировки изменяет владелец или администратор.'};
   if(form.get('operation')==='remove'){
     const id=String(form.get('id'));if(!/^[a-f\d-]{36}$/i.test(id))return {error:'Обновите список периодов.'};
-    const {error}=await supabase.from('blocked_periods').delete().eq('id',id).select('id').single();
+    const {error}=await supabase.rpc('roomlet_personal_time',{p_id:id,p_data:{cancel:true},p_key:crypto.randomUUID()});
     if(error)return {error:'Не удалось снять блокировку. Обновите страницу.'};
   }else{
     const start_date=String(form.get('start')),end_date=String(form.get('end')),reason=String(form.get('reason')??'').trim();

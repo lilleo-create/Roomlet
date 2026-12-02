@@ -25,17 +25,18 @@ test("срок проекта выбирается с клавиатуры на 
 test("период блокировки пересекает границу года без сохранения формы", async ({ page, baseURL }) => {
   await signInLocalOwner(page, baseURL);
   await page.goto("/studio/settings?day=2040-12-31");
-  const range = page.getByRole("group", { name: "Период блокировки" });
+  await page.getByRole("button", { name: /31 декабря 2040/ }).click();
+  const range = page.getByRole("group", { name: "Даты личного времени" });
   const start = range.locator('[data-day="2040-12-31"]');
   await start.click();
-  await expect(range.locator('input[name="end"]')).toHaveValue("");
+  await expect(range.locator('input[name="end_date"]')).toHaveValue("");
   await start.press("ArrowRight");
   const end = range.locator('[data-day="2041-01-01"]');
   await expect(end).toBeFocused();
   await end.press("Enter");
-  await expect(range.locator('input[name="start"]')).toHaveValue("2040-12-31");
-  await expect(range.locator('input[name="end"]')).toHaveValue("2041-01-01");
-  await expect(page.getByRole("button", { name: "Закрыть период" })).toBeEnabled();
+  await expect(range.locator('input[name="start_date"]')).toHaveValue("2040-12-31");
+  await expect(range.locator('input[name="end_date"]')).toHaveValue("2041-01-01");
+  await expect(page.getByRole("button", { name: "Готово", exact:true })).toBeEnabled();
   await range.getByRole("button", { name: "Сбросить" }).click();
-  await expect(page.getByRole("button", { name: "Закрыть период" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Готово", exact:true })).toBeDisabled();
 });

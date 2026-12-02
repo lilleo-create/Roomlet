@@ -1,7 +1,7 @@
 'use server';
 import {revalidatePath} from 'next/cache';
 import {createRoomletClient} from '@/lib/supabase/server';
-import {requirePermission,requireManager} from '@/features/studio/session';
+import {requirePermission,requireManager,requireStaff} from '@/features/studio/session';
 import {calendarError,type CalendarData,type Slot,type BookingConfig} from './model';
 function refresh(){revalidatePath('/studio','layout');revalidatePath('/consultation');revalidatePath('/profile');}
 export async function calendarRange(from:string,to:string,maker:string){const {supabase}=await requirePermission('calendar');const r=await supabase.rpc('roomlet_calendar',{p_from:from,p_to:to,p_maker:maker});return r.error?{error:calendarError(r.error.message)}:{data:r.data as CalendarData};}
@@ -12,3 +12,12 @@ export async function bookAppointment(payload:Record<string,unknown>,key:string)
 export async function appointmentAction(id:string,action:string,payload:Record<string,unknown>,key:string){const db=await createRoomletClient();const r=await db.rpc('roomlet_appointment_action',{p_id:id,p_action:action,p_data:payload,p_key:key});if(r.error)return {error:calendarError(r.error.message)};refresh();return {saved:true};}
 export async function saveBookingSettings(config:BookingConfig){const {supabase}=await requireManager();const r=await supabase.rpc('roomlet_save_booking_settings',{p_config:config});if(r.error)return {error:calendarError(r.error.message)};refresh();return {saved:true};}
 export async function recordProduction(id:string,minutes:number,key:string){const {supabase}=await requirePermission('calendar');const r=await supabase.rpc('roomlet_record_production',{p_allocation:id,p_actual:minutes,p_key:key});if(r.error)return {error:calendarError(r.error.message)};refresh();return {saved:true};}
+
+export async function savePersonalTime(id:string|null,payload:Record<string,unknown>,key:string){const {supabase}=await requirePermission('calendar');const r=await supabase.rpc('roomlet_personal_time',{p_id:id,p_data:payload,p_key:key});if(r.error)return {error:calendarError(r.error.message)};refresh();return {saved:true};}
+
+export async function saveInternalPlan(job:string|null,title:string,maker:string,minutes:number,allocations:{day:string;minutes:number}[],key:string){const {supabase}=await requirePermission('calendar');const r=await supabase.rpc('roomlet_internal_plan',{p_job:job,p_title:title,p_maker:maker,p_minutes:minutes,p_allocations:allocations,p_key:key});if(r.error)return {error:calendarError(r.error.message)};refresh();return {saved:true};}
+export async function saveStaffAppointment(id:string|null,payload:Record<string,unknown>,key:string){const {supabase}=await requirePermission('calendar');const r=await supabase.rpc('roomlet_staff_appointment',{p_id:id,p_data:payload,p_key:key});if(r.error)return {error:calendarError(r.error.message)};refresh();return {saved:true};}
+export async function calendarOrderChoices(search:string){const {supabase,role,permissions}=await requireStaff();if(role==='maker'&&!permissions.includes('orders'))return {orders:[],items:[]};await requirePermission('calendar');
+ const r=await supabase.rpc('roomlet_search_orders',{p_search:search.slice(0,100),p_filter:'',p_page:1});if(r.error)throw Error('Не удалось найти заказы.');
+ const orders=(r.data.orders as {id:string;number:number;is_test:boolean;status:string;contact:{name:string}}[]).filter(o=>!o.is_test&&!['delivered','cancelled'].includes(o.status));
+ if(!orders.length)return {orders:[],items:[]};const items=await supabase.from('order_items').select('id,order_id,title_snapshot,kind').in('order_id',orders.map(o=>o.id));if(items.error)throw Error('Не удалось загрузить изделия.');return {orders,items:items.data as {id:string;order_id:string;title_snapshot:string;kind:string;planned_minutes?:number}[]};}

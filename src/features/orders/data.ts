@@ -25,3 +25,8 @@ export async function orderDetail(id:string,customer?:string){
  if(items.error||payments.error||events.error)throw Error('Не удалось загрузить историю заказа.');
  return {order:result.data as Order,items:items.data as OrderItem[],payments:payments.data as Payment[],events:events.data as OrderEvent[]};
 }
+
+export async function searchStudioOrders(search:string,filter:string,page:number){
+ const db=await createRoomletClient();const refresh=await db.rpc('roomlet_refresh_orders');if(refresh.error)throw Error('Не удалось обновить заказы.');
+ const r=await db.rpc('roomlet_search_orders',{p_search:search,p_filter:filter,p_page:page});if(r.error)throw Error('Не удалось загрузить заказы.');return r.data as {orders:Order[];total:number;page:number;pages:number};
+}

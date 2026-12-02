@@ -22,7 +22,7 @@ export function DatePicker({ label, name, today, min, timezone, value: controlle
     <input type="hidden" name={name} value={selected ?? ""}/>
     <button type="button" id={id} className="ui-control bk-picker-trigger" aria-haspopup="dialog"
       aria-expanded={open} aria-labelledby={id + "-label " + id + "-value"}
-      onClick={() => { setAnchor(selected ?? today); setOpen(true); }}>
+      onClick={e => { e.currentTarget.focus(); setAnchor(selected ?? today); setOpen(true); }}>
       <span id={id + "-value"}>{selected ? fullDay(selected) : "Выбрать дату"}</span><CalendarDays size={18} aria-hidden/>
     </button>
     <Dialog open={open} onClose={() => setOpen(false)} title={label}>

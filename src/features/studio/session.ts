@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { createRoomletClient } from "@/lib/supabase/server";
 import {canAccess,isManager,type Permission} from './permissions';
 
-export type StudioSection = "today" | "calendar" | "orders" | "products" | "settings" | "team";
+export type StudioSection = "today" | "calendar" | "orders" | "products" | "settings" | "team" | "more";
 
 export const requireAccountStaff = cache(async (denied: "login" | "not-found" | "demo-login" = "login") => {
   const supabase = await createRoomletClient();

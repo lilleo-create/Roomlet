@@ -1,0 +1,14 @@
+import Link from 'next/link';
+import {Settings,Users,ChevronRight} from 'lucide-react';
+import {StudioShell} from '@/features/studio/Shell';
+import {requireStaff} from '@/features/studio/session';
+import {canAccess,isManager} from '@/features/studio/permissions';
+import {PageHeading} from '@/components/ui';
+export default async function MorePage(){
+ const {role,permissions}=await requireStaff();
+ const settings=isManager(role)||canAccess(role,permissions,'calendar');
+ return <StudioShell active="more"><PageHeading title="Ещё"/><p className="rs-more-intro">Управление мастерской</p><nav className="rs-more-list" aria-label="Разделы мастерской">
+ {settings&&<Link href="/studio/settings"><Settings size={22}/><span><strong>Настройки</strong><small>График, запись и правила мастерской</small></span><ChevronRight size={19}/></Link>}
+ {isManager(role)&&<Link href="/studio/team"><Users size={22}/><span><strong>Команда</strong><small>Участники и права доступа</small></span><ChevronRight size={19}/></Link>}
+ </nav>{!settings&&!isManager(role)&&<p className="rs-more-intro">Доступные рабочие разделы — в нижнем меню.</p>}</StudioShell>;
+}

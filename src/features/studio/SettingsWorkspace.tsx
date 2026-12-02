@@ -1,15 +1,14 @@
 'use client';
 import Link from 'next/link';
+import {PersonalTimeForm} from '@/features/production/PersonalTimeForm';
 import {BookingSettings} from '@/features/production/BookingSettings';
 import {useActionState,useEffect,useRef,useState,type ReactNode} from 'react';
 import {ArrowLeft,ArrowRight,Store,Clock3,CalendarDays,ClipboardList,CreditCard,Truck,MessagesSquare,Bell,Plus,Check} from 'lucide-react';
 import {Button,Dialog,Input,Select,Textarea} from '@/components/ui';
-import {DateRangePicker} from '@/features/booking/DateRangePicker';
-import {fullDay,todayInStudio,validDate,weekdays} from '@/features/booking/calendar';
-import type {DateRange} from '@/features/booking/selection';
+import {fullDay,todayInStudio,weekdays} from '@/features/booking/calendar';
 import type {SettingsData} from './settings-data';
 import {capacity,validateSection,type Schedule,type Section} from './settings-model';
-import {saveSection,changeBlock} from './settings-actions';
+import {saveSection} from './settings-actions';
 const sections=[
   {id:'workshop',name:'Мастерская',description:'Название, описание и территория',icon:Store},
   {id:'schedule',name:'Рабочий график',description:'Рабочие дни, часы и резерв',icon:Clock3},
@@ -54,6 +53,7 @@ function ScheduleFields({value,onChange,onValidity}:{value:Schedule;onChange:(va
     <fieldset className="ws-fieldset"><legend>Рабочие дни</legend><div className="ws-days">{value.days.map((d,i)=><button key={d.weekday} type="button" aria-pressed={d.minutes>0} onClick={()=>onChange({...value,days:value.days.map(x=>x.weekday===d.weekday?{...x,minutes:x.minutes?0:x.preferred_minutes}:x)})}>{weekdays[i]}</button>)}</div></fieldset>
     <fieldset className="ws-fieldset"><legend>Часы для всех рабочих дней</legend><div className="ws-pills">{[2,4,6,8].map(h=><button key={h} type="button" aria-pressed={value.days.some(d=>d.minutes>0)&&value.days.every(d=>!d.minutes||d.minutes===h*60)} onClick={()=>allHours(String(h))}>{h} ч</button>)}<label className="ws-other">Другое<input aria-label="Часы для всех рабочих дней" type="number" min="0.25" max="24" step="0.25" value={preset} onChange={e=>allHours(e.target.value)}/></label></div></fieldset>
     <fieldset className="ws-fieldset"><legend>Индивидуальный график</legend><div className="ws-individual">{value.days.map((d,i)=><label key={d.weekday}><span>{weekdays[i]}</span><HoursInput label={'Часов в '+weekdays[i]} disabled={!d.minutes} minutes={d.minutes||d.preferred_minutes} onValidity={onValidity} onChange={minutes=>onChange({...value,days:value.days.map(x=>x.weekday===d.weekday?{...x,minutes,preferred_minutes:minutes}:x)})}/><small>{d.minutes?'часов':'выходной'}</small></label>)}</div></fieldset>
+    <fieldset className="ws-fieldset"><legend>Рабочие интервалы</legend><p className="ws-note">Точное время для консультаций и личных дел. Дневной лимит часов остаётся прежним.</p><div className="ws-work-windows">{value.days.filter(d=>d.minutes>0).map(d=><div className="ws-work-window" key={d.weekday}><strong>{weekdays[d.weekday-1]} · {hoursText(d.minutes)}</strong>{d.windows==null&&<small>Пока не настроены</small>}{(d.windows??[]).map((w,i)=><div className="ws-window-line" key={i}><input aria-label={weekdays[d.weekday-1]+' начало '+(i+1)} type="time" required value={w.start} onChange={e=>onChange({...value,days:value.days.map(x=>x.weekday===d.weekday?{...x,windows:x.windows!.map((v,n)=>n===i?{...v,start:e.target.value}:v)}:x)})}/><span>—</span><input aria-label={weekdays[d.weekday-1]+' окончание '+(i+1)} type="time" required value={w.end} onChange={e=>onChange({...value,days:value.days.map(x=>x.weekday===d.weekday?{...x,windows:x.windows!.map((v,n)=>n===i?{...v,end:e.target.value}:v)}:x)})}/><button type="button" className="ws-text-action" aria-label={'Удалить интервал '+(i+1)+' '+weekdays[d.weekday-1]} onClick={()=>onChange({...value,days:value.days.map(x=>x.weekday===d.weekday?{...x,windows:x.windows!.filter((_,n)=>n!==i)}:x)})}>×</button></div>)}{(d.windows?.length??0)<8&&<button type="button" className="ws-text-action" onClick={()=>onChange({...value,days:value.days.map(x=>x.weekday===d.weekday?{...x,windows:[...(x.windows??[]),{start:'',end:''}]}:x)})}>Добавить интервал</button>}</div>)}</div></fieldset>
     <fieldset className="ws-fieldset"><legend>Ежедневный резерв</legend><p className="ws-note">Время на общение, упаковку и непредвиденные дела.</p><div className="ws-pills">{[0,30,60,90,120].map(m=><button key={m} type="button" aria-pressed={value.buffer===m} onClick={()=>onChange({...value,buffer:m})}>{m} мин</button>)}</div><Input label="Свой резерв, минут" type="number" min={0} max={1440} value={value.buffer} onChange={e=>onChange({...value,buffer:Number(e.target.value)})}/></fieldset>
     <Select label="Часовой пояс мастерской" value={value.timezone} onChange={e=>onChange({...value,timezone:e.target.value})}>{zones.map(zone=><option key={zone}>{zone}</option>)}</Select>
     {value.timezone!=='Europe/Moscow'&&<p className="ws-note">Для Москвы и области: <button type="button" className="ws-text-action" onClick={()=>onChange({...value,timezone:'Europe/Moscow'})}>выбрать Europe/Moscow</button>. Текущий пояс сохранён.</p>}
@@ -94,26 +94,13 @@ function BusinessForm({section,data}:{section:Exclude<Section,'calendar'>;data:S
     <Unsaved dirty={dirty&&!pending}/>
   </form>;
 }
-function RemoveBlock({id}:{id:string}){const [state,action,pending]=useActionState(changeBlock,{});return <form action={action}><input type="hidden" name="operation" value="remove"/><input type="hidden" name="id" value={id}/><Button variant="quiet" type="submit" disabled={pending}>{pending?'Снимаем…':'Снять блокировку'}</Button>{state.error&&<p role="alert">{state.error}</p>}</form>;}
-function AddBlock({data,initialDay,onClose}:{data:SettingsData;initialDay?:string;onClose:()=>void}){
-  const today=todayInStudio(new Date(),data.workshop.timezone);
-  const day=initialDay&&validDate(initialDay)&&!data.workshop.blocks.some(b=>b.start_date<=initialDay&&b.end_date>=initialDay)?initialDay:null;
-  const [range,setRange]=useState<DateRange>({start:day,end:day});
-  const [reason,setReason]=useState(''),[state,action,pending]=useActionState(changeBlock,{});
-  const [confirmClose,setConfirmClose]=useState(false);
-  const dirty=!state.saved&&(!!range.start||!!reason);
-  const conflict=range.start&&range.end&&data.jobs.some(j=>j.starts_at&&j.ends_at&&todayInStudio(new Date(j.starts_at),data.workshop.timezone)<=range.end!&&todayInStudio(new Date(new Date(j.ends_at).getTime()-1),data.workshop.timezone)>=range.start!);
-  return <form action={action} className="ws-form"><fieldset disabled={pending||state.saved} className="ws-form-fields"><DateRangePicker today={today} value={range} onChange={setRange} blocked={data.workshop.blocks} startName="start" endName="end"/><Input label="Причина для мастерской" name="reason" maxLength={200} value={reason} onChange={e=>setReason(e.target.value)}/></fieldset>{conflict&&<p className="ws-warning">В периоде есть производственные задания. Сначала согласуйте перенос.</p>}{state.error&&<p role="alert" className="ws-error">{state.error}</p>}{state.saved&&<p role="status" className="ws-success">Период закрыт</p>}<div className="ws-dialog-actions"><Button type="submit" disabled={!range.start||!range.end||pending||!!conflict||!!state.saved}>{pending?'Сохраняем…':'Закрыть период'}</Button><Button variant="secondary" disabled={pending} onClick={()=>dirty?setConfirmClose(true):onClose()}>{state.saved?'Готово':'Отмена'}</Button></div><Unsaved dirty={dirty&&!pending}/><Dialog open={confirmClose} onClose={()=>setConfirmClose(false)} title="Отменить выбор периода?"><p>Несохранённые даты и причина будут сброшены.</p><div className="ws-dialog-actions"><Button onClick={()=>setConfirmClose(false)}>Продолжить</Button><Button variant="secondary" onClick={onClose}>Отменить</Button></div></Dialog></form>;
-}
 function CalendarSettings({data,initialDay}:{data:SettingsData;initialDay?:string}){
-  const today=todayInStudio(new Date(),data.workshop.timezone),owner=data.workshop.role!=='maker';
-  const [open,setOpen]=useState(!!initialDay);
-  const upcoming=data.workshop.blocks.filter(b=>b.end_date>=today);
-  return <div className="ws-form"><p className="ws-note">Закрытые дни недоступны для изготовления. Причины видит только мастерская.</p>
-    {upcoming.length?upcoming.map(b=><article className="ws-block" key={b.id}><strong>{fullDay(b.start_date)} — {fullDay(b.end_date)}</strong><small>Обе даты включены</small>{b.reason&&<p>{b.reason}</p>}{owner&&<RemoveBlock id={b.id}/>}</article>):<p className="ws-notice">Будущих блокировок пока нет.</p>}
-    {owner&&!open&&<Button onClick={()=>setOpen(true)}><Plus size={18}/>Закрыть период</Button>}
-    {owner&&open&&<AddBlock data={data} initialDay={initialDay} onClose={()=>setOpen(false)}/>} {owner&&<BookingSettings initial={data.booking} people={data.calendarPeople}/>}
-  </div>;
+ const today=todayInStudio(new Date(),data.workshop.timezone);const [open,setOpen]=useState(!!initialDay),[edit,setEdit]=useState<import('./workshop').Block|undefined>();const [revision,setRevision]=useState(0);
+ const upcoming=data.workshop.blocks.filter(b=>b.end_date>=today);return <div className="ws-form"><p className="ws-note">Личное время уменьшает доступность, сохраняя обычный график. Названия приватны.</p>
+ {upcoming.length?upcoming.map(b=><button type="button" className="ws-block" key={b.id} onClick={()=>{setEdit(b);setOpen(true);}}><strong>{b.reason||'Личное время'}</strong><small>{fullDay(b.start_date)}{b.end_date!==b.start_date?' — '+fullDay(b.end_date):''}{b.starts_at?' · Часть дня':' · Весь день'}</small></button>):<p className="ws-notice">Личное время пока не добавлено.</p>}
+ <Button onClick={()=>{setEdit(undefined);setOpen(true);}}><Plus size={18}/>Личное время</Button>
+ <Dialog open={open} onClose={()=>setOpen(false)} title={edit?'Изменить личное время':'Личное время'}><PersonalTimeForm key={(edit?.id??'new')+revision} day={initialDay??today} today={today} timezone={data.workshop.timezone} maker={data.calendarPeople[0]?.id??''} people={data.calendarPeople} initial={edit} onSaved={()=>{setOpen(false);setRevision(x=>x+1);}}/></Dialog>
+ {data.workshop.role!=='maker'&&<BookingSettings initial={data.booking} people={data.calendarPeople}/>}</div>;
 }
 export function SettingsWorkspace({data,section,initialDay}:{data:SettingsData;section?:string;initialDay?:string}){
   const selected=sections.find(s=>s.id===(section??(initialDay?'calendar':'workshop')))??sections[0];
