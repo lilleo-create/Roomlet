@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {commerceDb} from './helpers/commerce-db.ts';
-import {parseChatUpdate,sendTelegramPayload} from '../src/lib/telegram/communications.ts';
-import {parsePrivateInteraction} from '../src/lib/telegram/routing.ts';
+import {parseChatUpdate,sendTelegramPayload,sendWithTopicRecovery} from '../src/lib/telegram/communications.ts';
+import {parsePrivateInteraction,contextMenu,discussionButtons,orderChoices} from '../src/lib/telegram/routing.ts';
 
 test('routing parser: private callbacks, attachments and no General/internal forwarding',async()=>{
  const message={message_id:4,chat:{id:42,type:'private'},from:{id:42,is_bot:false},text:'Здравствуйте'};
@@ -42,22 +42,32 @@ test('one order per topic: ownership, switching, reply context, duplicate delive
  assert.equal((await ingest(1)).rows[0].id,null,'legacy configuration cannot forward to General');
  await assert.rejects(db.query("select roomlet_configure_topics($1,-1001,'Workshop','roomlet_shop_bot',1)",[owner]),/General/);
  await db.query("select roomlet_configure_topics($1,-1001,'Workshop','roomlet_shop_bot',2)",[owner]);
- for(let i=0;i<2;i++){const topic=(await db.query<{t:{id:string}}> ('select roomlet_claim_topic() t')).rows[0].t;assert.ok(topic);await db.query("select roomlet_finish_topic($1,'ready',$2)",[topic.id,100+i]);}
- assert.equal((await db.query<{t:unknown}>('select roomlet_claim_topic() t')).rows[0].t,null,'topics claimed only once');
+ const createTopic=async(thread:number)=>{const topic=(await db.query<{t:{id:string}}> ('select roomlet_claim_topic() t')).rows[0].t;assert.ok(topic);await db.query("select roomlet_finish_topic($1,'ready',$2)",[topic.id,thread]);};
+ assert.equal((await db.query<{t:unknown}>('select roomlet_claim_topic() t')).rows[0].t,null,'orders without messages do not create topics');
  assert.equal((await ingest(2)).rows[0].id,null,'random greeting without explicit context creates no messages');
  const choices=(await db.query<{c:{linked:boolean;items:unknown[]}}> ('select roomlet_chat_choices(42) c')).rows[0].c;assert.equal(choices.items.length,2);
  assert.equal((await db.query<{c:{linked:boolean}}> ('select roomlet_chat_choices(99) c')).rows[0].c.linked,false);
  await assert.rejects(select(43,contexts[0].id,3),/Context access/);
- await select(42,contexts[0].id,3);const first=(await ingest(4)).rows[0].id!;assert.ok(first);assert.equal((await ingest(4)).rows[0].id,first);
+ await select(42,contexts[0].id,3);assert.equal((await db.query<{t:unknown}>('select roomlet_claim_topic() t')).rows[0].t,null,'choosing does not create a topic');const first=(await ingest(4)).rows[0].id!;assert.ok(first);assert.equal((await ingest(4)).rows[0].id,first);
+ await createTopic(100);
  const receipt=(await claim(first)).rows[0].r!;assert.equal(receipt.chat_id,-1001);assert.ok(receipt.thread_id>1);assert.equal((await claim(first)).rows[0].r,null);
  await db.query("select roomlet_finish_chat_delivery($1,'sent',500)",[first]);
  await select(42,contexts[1].id,5);const second=(await ingest(6,42,42,null,null,{kind:'photo',file_id:'image',name:'photo',size:100})).rows[0].id!;
+ await createTopic(101);
  const receipt2=(await claim(second)).rows[0].r!;assert.notEqual(receipt.thread_id,receipt2.thread_id);assert.ok(receipt2.attachment);await db.query("select roomlet_finish_chat_delivery($1,'sent',501)",[second]);
  assert.equal((await ingest(7,-1001,22,500,receipt2.thread_id)).rows[0].id,null,'reply from wrong topic rejected');
  assert.equal((await ingest(7,-1002,22,500,receipt.thread_id)).rows[0].id,null);
  assert.equal((await ingest(7,-1001,43,500,receipt.thread_id)).rows[0].id,null,'customer cannot send workshop replies');
  const reply=(await ingest(7,-1001,22,500,receipt.thread_id)).rows[0].id!;assert.ok(reply);assert.equal((await claim(reply)).rows[0].r?.chat_id,42);await db.query("select roomlet_finish_chat_delivery($1,'sent',502)",[reply]);
- await select(42,null,8);assert.equal((await ingest(9)).rows[0].id,null);await select(42,contexts[0].id,5);assert.equal((await ingest(10)).rows[0].id,null,'old callback cannot reopen discussion');
+ await select(42,contexts[0].id,8);
+ await db.exec("reset role;update roomlet_private.chat_contexts set expires_at=now()-interval '3 hours';set role service_role");
+ const recover=(await ingest(9)).rows[0].id!;assert.ok(recover,'context persists without a two-hour limit');const oldThread=(await claim(recover)).rows[0].r!.thread_id;
+ await db.query('select roomlet_recover_chat_delivery($1,$2)',[recover,oldThread]);
+ assert.equal((await db.query<{r:boolean}>('select roomlet_recover_chat_delivery($1,$2) r',[recover,oldThread])).rows[0].r,false,'same recovery cannot be applied twice');
+ await createTopic(103);assert.equal((await claim(recover)).rows[0].r!.thread_id,103);await db.query("select roomlet_finish_chat_delivery($1,'sent',503)",[recover]);
+ assert.equal((await ingest(9)).rows[0].id,recover,'webhook replay preserves message identity after recovery');
+ assert.equal((await ingest(10,-1001,22,500,oldThread)).rows[0].id,null,'replaced topic cannot route staff replies');
+ await select(42,null,20);assert.equal((await ingest(21)).rows[0].id,null);await select(42,contexts[0].id,5);assert.equal((await ingest(22)).rows[0].id,null,'old callback cannot reopen discussion');
  await user(buyer);assert.equal((await db.query('select id from conversation_messages')).rows.length,0);await assert.rejects(db.query("select roomlet_queue_chat_reply($1,'Spoof',$2)",[contexts[0].id,randomUUID()]),/Permission/);
  await user(owner);const key=randomUUID();const queue=()=>db.query<{id:string}>("select roomlet_queue_chat_reply($1,'Ответ Studio',$2) id",[contexts[0].id,key]);const studio=(await queue()).rows[0].id;assert.equal((await queue()).rows[0].id,studio);
  await service();assert.equal((await claim(studio)).rows[0].r?.chat_id,42);await db.query("select roomlet_finish_chat_delivery($1,'uncertain',null)",[studio]);assert.equal((await claim(studio)).rows[0].r,null);
@@ -65,6 +75,20 @@ test('one order per topic: ownership, switching, reply context, duplicate delive
  await db.exec('reset role');assert.equal((await db.query('select * from roomlet_private.chat_notices')).rows.length,0,'chat messages never create event notices');
  await db.query("insert into order_events(order_id,kind) values($1,'payment'),($1,'note')",[orders[0]]);await service();const notice=(await db.query<{n:{id:string;thread_id:number}}> ('select roomlet_claim_notice() n')).rows[0].n;assert.equal(notice.thread_id,2);assert.equal((await db.query<{n:unknown}>('select roomlet_claim_notice() n')).rows[0].n,null);
  await db.query("select roomlet_finish_notice($1,'sent')",[notice.id]);
- await db.exec('reset role');await db.query("insert into orders(customer_id,currency,total_minor) values($1,'RUB',1)",[buyer]);await service();const pending=(await db.query<{t:{id:string}}> ('select roomlet_claim_topic() t')).rows[0].t;await db.query("select roomlet_finish_topic($1,'uncertain',null)",[pending.id]);assert.equal((await db.query<{t:unknown}>('select roomlet_claim_topic() t')).rows[0].t,null,'uncertain topic is never recreated');
+ await db.exec('reset role');const fresh=(await db.query<{id:string}>("insert into orders(customer_id,currency,total_minor) values($1,'RUB',1) returning id",[buyer])).rows[0].id;const freshContext=(await db.query<{id:string}>('select id from conversations where order_id=$1',[fresh])).rows[0].id;await user(buyer);await assert.rejects(db.query('select roomlet_begin_discussion($1)',[freshContext]),/Permission/);await user(owner);await db.query('select roomlet_begin_discussion($1)',[freshContext]);await service();const pending=(await db.query<{t:{id:string}}> ('select roomlet_claim_topic() t')).rows[0].t;await db.query("select roomlet_finish_topic($1,'uncertain',null)",[pending.id]);assert.equal((await db.query<{t:unknown}>('select roomlet_claim_topic() t')).rows[0].t,null,'uncertain topic is never recreated');
  await db.exec('reset role;set role anon');await assert.rejects(db.query('select * from conversation_messages'),{code:'42501'});await assert.rejects(db.query('select roomlet_claim_topic()'),{code:'42501'});
+});
+
+test('closed topics reopen; deleted topics request replacement; uncertain sends never repeat',async()=>{
+ for(const description of ['Bad Request: TOPIC_CLOSED','Bad Request: message thread not found']){
+  const calls:string[]=[];const transport=(async(url:unknown)=>{calls.push(String(url).split('/').at(-1)!);return calls.length===1?Response.json({ok:false,description},{status:400}):Response.json({ok:true,result:calls.length===2?true:{message_id:7}});}) as typeof fetch;
+  const sent=await sendWithTopicRecovery('local',{chat_id:-1001,thread_id:8,text:'Hello'},transport);
+  if(description.includes('CLOSED')){assert.deepEqual(calls,['sendMessage','reopenForumTopic','sendMessage']);assert.equal(sent.status,'sent');}
+  else{assert.equal(sent.topicError,'missing');assert.equal(calls.length,1);}
+ }
+ let calls=0;const timeout=(async()=>{calls++;throw Error('timeout');}) as typeof fetch;
+ assert.equal((await sendWithTopicRecovery('local',{chat_id:-1001,thread_id:8,text:'Hello'},timeout)).status,'uncertain');assert.equal(calls,1);
+ const origin='https://roomlet.example';assert.deepEqual(contextMenu(origin).buttons.map(r=>r.length),[1,2]);assert.equal(discussionButtons(origin,randomUUID()).flat().length,3);
+ const id=randomUUID();assert.equal(orderChoices(origin,[{id,kind:'order',title:'RL-00001 · Миниатюра'}])[0][0].text,'RL-00001 · Миниатюра');
+ assert.equal(parsePrivateInteraction({update_id:3,callback_query:{id:'cb',data:'order:'+id,from:{id:42,is_bot:false},message:{chat:{id:42,type:'private'},from:{is_bot:true}}}})?.action,'order:'+id);
 });

@@ -26,7 +26,7 @@ export async function ordersList(customer?:string){
  if(refresh.error)throw Error('Не удалось обновить заказы.');
  let query=db.from('orders').select('*').order('created_at',{ascending:false}).limit(200);
  if(customer)query=query.eq('customer_id',customer);
- const result=await query;if(result.error)throw Error('Не удалось загрузить заказы.');return result.data as Order[];
+ const result=await query;if(result.error)throw Error('Не удалось загрузить заказы.');return orderPhotos(result.data as Order[]);
 }
 export async function orderDetail(id:string,customer?:string){
  if(!/^[0-9a-f-]{36}$/i.test(id))notFound();

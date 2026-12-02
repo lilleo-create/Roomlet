@@ -14,7 +14,14 @@ export function parseChatUpdate(value:unknown):ChatUpdate|null{
   if(privateChat?c!.id!==f.id:!['group','supergroup'].includes(c?.type??'')||c!.id!>=0||!Number.isSafeInteger(m!.reply_to_message?.message_id)||!Number.isSafeInteger(m!.message_thread_id)||m!.message_thread_id!<=1)return null;
   return {updateId:u.update_id!,messageId:m!.message_id!,chatId:c!.id!,senderId:f.id!,name:[f.first_name,f.last_name].filter(Boolean).join(' ').slice(0,100)||'Покупатель',text:text.trim(),private:privateChat,replyTo:privateChat?null:m!.reply_to_message!.message_id!,threadId:privateChat?null:m!.message_thread_id!,attachment};
 }
-export type SendResult={status:'sent'|'failed'|'uncertain';messageId:number|null};
+export type TopicError='closed'|'missing'|'unchanged';
+export function topicError(description:unknown):TopicError|undefined{
+ if(typeof description!=='string')return;
+ if(/TOPIC_CLOSED/i.test(description))return 'closed';
+ if(/TOPIC_DELETED|TOPIC_ID_INVALID|MESSAGE_THREAD_INVALID|message thread not found/i.test(description))return 'missing';
+ if(/TOPIC_NOT_MODIFIED/i.test(description))return 'unchanged';
+}
+export type SendResult={status:'sent'|'failed'|'uncertain';messageId:number|null;topicError?:TopicError};
 // A timeout may already have delivered a message. Never automatically retry it.
 export async function sendTelegramText(token:string,chatId:number,text:string,fetcher:typeof fetch=fetch):Promise<SendResult>{
  return sendTelegramPayload(token,{chat_id:chatId,text},fetcher);
@@ -29,6 +36,18 @@ export async function sendTelegramPayload(token:string,p:TelegramPayload,fetcher
     const r=await fetcher(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000),cache:'no-store'});
     const data=await r.json();
     if(r.ok&&data.ok===true&&Number.isSafeInteger(data.result?.message_id))return {status:'sent',messageId:data.result.message_id};
-    return {status:data.ok===false?'failed':'uncertain',messageId:null};
+    const reason=data.ok===false?topicError(data.description):undefined;
+    return {status:data.ok===false?'failed':'uncertain',messageId:null,...(reason?{topicError:reason}:{})};
   }catch{return {status:'uncertain',messageId:null};}
+}
+// Reopening is safe to repeat. Resend only after Telegram explicitly rejected the first send.
+export async function sendWithTopicRecovery(token:string,p:TelegramPayload,fetcher:typeof fetch=fetch):Promise<SendResult>{
+ const first=await sendTelegramPayload(token,p,fetcher);
+ if(first.topicError!=='closed'||p.chat_id>=0||!p.thread_id)return first;
+ try{
+  const response=await fetcher(`https://api.telegram.org/bot${token}/reopenForumTopic`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:p.chat_id,message_thread_id:p.thread_id}),signal:AbortSignal.timeout(10000),cache:'no-store'});
+  const data=await response.json(),reason=data.ok===false?topicError(data.description):undefined;
+  if(response.ok&&data.ok===true||reason==='unchanged')return sendTelegramPayload(token,p,fetcher);
+  return {status:'failed',messageId:null,...(reason?{topicError:reason}:{})};
+ }catch{return {status:'failed',messageId:null};}
 }

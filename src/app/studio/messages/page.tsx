@@ -6,7 +6,7 @@ import {MessagesWorkspace,type Conversation,type ChatMessage} from '@/features/m
 import '@/features/messages/messages.css';
 export default async function MessagesPage({searchParams}:{searchParams:Promise<{id?:string;order?:string;project?:string;p?:string;q?:string;reply?:string}>}){
  const {supabase,role}=await requirePermission('customers'),params=await searchParams;if(params.order||params.project){const linked=await supabase.rpc('roomlet_chat_link',{p_order:params.order??null,p_project:params.project??null});if(linked.error||!linked.data)notFound();redirect('/studio/messages?id='+linked.data);}const {id}=params;const page=Math.max(1,Math.min(100000,Number(params.p)||1)),offset=(Math.trunc(page)-1)*100,q=(params.q??'').slice(0,100),unanswered=params.reply==='1';
- let query=supabase.from('conversations').select('id,display_name,context_title,order_id,project_id,telegram_chat_id,last_text,updated_at,needs_reply').order('updated_at',{ascending:false}).order('id');
+ let query=supabase.from('conversations').select('id,display_name,context_title,order_id,project_id,telegram_chat_id,last_text,updated_at,needs_reply').or('topic_requested.eq.true,and(order_id.is.null,project_id.is.null)').order('updated_at',{ascending:false}).order('id');
  if(q)query=query.ilike('display_name','%'+q.replace(/[%_]/g,'\\$&')+'%');if(unanswered)query=query.eq('needs_reply',true);
  const [list,config]=await Promise.all([query.range(offset,offset+100),supabase.rpc('roomlet_chat_status')]);
  if(list.error||config.error)throw Error('Не удалось загрузить сообщения.');

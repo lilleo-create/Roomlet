@@ -35,8 +35,15 @@ export async function replyToConversation(conversation:string,body:string,key:st
   try{
     const queued=await supabase.rpc('roomlet_queue_chat_reply',{p_conversation:conversation,p_body:body,p_key:key});
     if(queued.error)return {error:'Не удалось сохранить ответ. Проверьте подключение и обновите переписку.'};
-    await deliverChatMessage(queued.data);
+    await flushTelegramSafely();await deliverChatMessage(queued.data);
     revalidatePath('/studio/messages');
     return {saved:true};
   }catch(e){revalidatePath('/studio/messages');return {error:e instanceof Error?e.message:'Статус отправки не подтверждён. Проверьте историю.'};}
+}
+
+export async function beginDiscussion(conversation:string){
+ const {supabase}=await requirePermission('customers');
+ const result=await supabase.rpc('roomlet_begin_discussion',{p_conversation:conversation});
+ if(result.error)return {error:'Покупателю нужно привязать Telegram в профиле Roomlet. После этого вы сможете начать обсуждение.'};
+ await flushTelegramSafely();revalidatePath('/studio/messages');return {saved:true};
 }
