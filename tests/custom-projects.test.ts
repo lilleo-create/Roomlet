@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {commerceDb} from './helpers/commerce-db.ts';
+test('custom projects: private requests, versioned approval and one linked order',async t=>{
+ const db=await commerceDb();t.after(()=>db.close());const owner=randomUUID(),buyer=randomUUID(),other=randomUUID(),maker=randomUUID();
+ await db.query('insert into auth.users(id,email_confirmed_at) values ($1,now()),($2,now()),($3,now()),($4,now())',[owner,buyer,other,maker]);
+ await db.query("update public.profiles set role=case when id=$1 then 'owner' when id=$2 then 'maker' else 'customer' end",[owner,maker]);
+ async function user(id:string){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');}
+ const data={brief:'Комната по фотографии',references:['https://example.com/reference.jpg'],contact:{name:'QA',phone:'+79990000001',email:''},budget_minor:1200000};
+ const submit=(key:string,payload:unknown=data)=>db.query<{id:string}>('select roomlet_submit_custom($1,$2::jsonb) id',[key,JSON.stringify(payload)]);
+ const action=(id:string,name:string,version:number,payload:unknown={},key=randomUUID())=>db.query<{id:string}>('select roomlet_custom_action($1,$2,$3,$4::jsonb,$5) id',[id,name,version,JSON.stringify(payload),key]);
+ await user(buyer);await assert.rejects(submit(randomUUID()),/Requests closed/);
+ await user(owner);await db.exec("reset role;update workshop_settings set business_settings=jsonb_set(business_settings,'{orders}',coalesce(business_settings->'orders','{}')||'{\"custom\":true}'::jsonb);");
+ await user(buyer);await assert.rejects(submit(randomUUID(),{...data,references:['javascript:alert(1)']}),/Invalid references/);
+ const key=randomUUID(),request=(await submit(key)).rows[0].id;assert.equal((await submit(key)).rows[0].id,request);await assert.rejects(submit(key,{...data,brief:'Changed'}),/Idempotency conflict/);
+ await user(other);assert.equal((await db.query('select id from custom_requests')).rows.length,0);await assert.rejects(action(request,'accept',0),/access required/);
+ await user(buyer);await assert.rejects(action(request,'offer',0),/Permission required/);await assert.rejects(db.query("update custom_requests set status='accepted' where id=$1",[request]),{code:'42501'});
+ const date=(await db.query<{day:string}>("select to_char(current_date+30,'YYYY-MM-DD') as day")).rows[0].day;
+ const proposal={price_minor:1500000,ready_date:date,planned_minutes:720,note:'Дерево, кремовый интерьер',sketches:['https://example.com/sketch.jpg']};
+ await user(owner);const offerKey=randomUUID();await action(request,'offer',0,proposal,offerKey);await action(request,'offer',0,proposal,offerKey);assert.equal((await db.query('select id from custom_proposals')).rows.length,1);
+ await user(buyer);await action(request,'accept',1);await user(owner);await action(request,'offer',1,{...proposal,price_minor:1600000});
+ await user(buyer);await assert.rejects(action(request,'accept',1),/Proposal changed/);await action(request,'accept',2);
+ await user(other);assert.equal((await db.query('select id from custom_proposals')).rows.length,0);
+ await user(owner);await assert.rejects(action(request,'convert',2,{delivery:{method:'pickup',address:'',comment:''}}),/Sales are closed/);
+ await db.exec('reset role;update workshop_settings set commerce_released=true;');await user(owner);
+ const order=(await action(request,'convert',2,{delivery:{method:'pickup',address:'',comment:''}})).rows[0].id;
+ assert.equal((await action(request,'convert',2,{delivery:{method:'pickup',address:'',comment:''}})).rows[0].id,order);
+ assert.equal((await db.query('select id from orders')).rows.length,1);
+ const saved=(await db.query<{customer_id:string;total_minor:number;status:string}>('select customer_id,total_minor,status from orders where id=$1',[order])).rows[0];assert.equal(saved.customer_id,buyer);assert.equal(Number(saved.total_minor),1600000);assert.equal(saved.status,'requested');
+ const item=(await db.query<{details_snapshot:{proposal_version:number;planned_minutes:number}}>('select details_snapshot from order_items where order_id=$1',[order])).rows[0];assert.equal(item.details_snapshot.proposal_version,2);assert.equal(item.details_snapshot.planned_minutes,720);
+ await assert.rejects(action(request,'offer',2,proposal),/Order already linked/);
+ await user(owner);await db.exec('reset role');await db.query("update profiles set maker_permissions='{}' where id=$1",[maker]);await user(maker);await assert.rejects(action(request,'offer',2,proposal),/Permission required/);
+});

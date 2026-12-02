@@ -1,4 +1,6 @@
 'use server';
+import {readWorkshop} from '@/features/studio/workshop';
+import {todayInStudio} from '@/features/booking/calendar';
 import {calendarPeople} from './data';
 import {combineCalendars} from './model';
 import {editableMinutes} from './editor-model';
@@ -34,7 +36,8 @@ export async function planAvailability(from:string,to:string,maker:string,job:st
   return {day:day.day,minutes:editableMinutes(day,own)};
  });
  if(!job)return {days,rows:[]};
- const current=await supabase.from('production_allocations').select('work_date,minutes,actual_minutes,state,expires_at').eq('job_id',job).gte('work_date',from).in('state',['held','confirmed']);
+ const today=todayInStudio(new Date(),(await readWorkshop()).timezone);
+ const current=await supabase.from('production_allocations').select('work_date,minutes,actual_minutes,state,expires_at').eq('job_id',job).gte('work_date',today).in('state',['held','confirmed']);
  if(current.error)return {error:'Не удалось прочитать сохранённый план.'};
  return {days,rows:current.data.filter(a=>a.state==='confirmed'||Date.parse(a.expires_at)>Date.now()).map(a=>({day:a.work_date as string,minutes:Math.max(0,a.minutes-a.actual_minutes)})).filter(a=>a.minutes>0)};
 }

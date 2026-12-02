@@ -118,7 +118,7 @@ const stateIcons = {
 export function EmptyState({ title, description, action, variant = "catalog", heading: Heading = "h2" }: StateProps & { variant?: keyof typeof stateIcons; heading?: "h1" | "h2" | "h3" }) {
   const Icon = stateIcons[variant];
   return <div className="ui-empty">
-    {['cart','favorites'].includes(variant)?<EmptyRoom/>:<span className="ui-outline-illustration"><Icon aria-hidden="true" className="ui-empty-icon" size={76} strokeWidth={1} />{variant==="calendar"&&<CircleCheck className="ui-illustration-seal" size={30} aria-hidden/>}</span>}
+    {['cart','favorites'].includes(variant)?<EmptyRoom/>:<span className="ui-outline-illustration">{variant==="calendar"?<svg aria-hidden="true" className="ui-empty-icon" width="84" height="84" viewBox="0 0 84 84" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="9" y="16" width="64" height="55" rx="4"/><path d="M9 31h64M25 9v14M57 9v14M22 42h10m8 0h10m8 0h5M22 54h10m8 0h10"/></svg>:<Icon aria-hidden="true" className="ui-empty-icon" size={76} strokeWidth={.65} />}{variant==="calendar"&&<CircleCheck className="ui-illustration-seal" size={30} aria-hidden/>}</span>}
     <Heading className="ui-empty-title">{title}</Heading>
     {description && <p>{description}</p>}
     {action && <div className="ui-state-action">{action}</div>}

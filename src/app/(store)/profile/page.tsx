@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Bell, CalendarDays, ChevronRight, Heart, LayoutGrid, LogOut, Mail, Package, Settings, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Bell, CalendarDays, ChevronRight, Heart, LayoutGrid, LogOut, Mail, Package, PencilRuler, Settings, UsersRound, type LucideIcon } from "lucide-react";
 import { ProfileAvatar } from '@/features/profile/ProfileAvatar';
 import { PageHeading } from "@/components/ui";
 import { readAccount } from "@/features/profile/session";
@@ -31,6 +31,7 @@ export default async function ProfilePage() {
   const staff = (account?.role === "owner" || account?.role === "admin") || account?.role === "maker";
   const menu: MenuItem[] = [
     { label: "Мои заказы", icon: Package, href: "/profile/orders" },
+    { label: "Мои проекты", icon: PencilRuler, href: "/profile/projects" },
     { label: "Избранное", icon: Heart, href: "/favorites" },
     { label: "Уведомления", icon: Bell, href: account ? "/profile/notifications" : undefined },
     ...((account?.role === "owner" || account?.role === "admin") ? [{ label: "Управление командой", icon: UsersRound, href: "/studio/team" }] : []),
