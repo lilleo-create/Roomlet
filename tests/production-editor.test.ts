@@ -1,19 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {editableMinutes} from '../src/features/production/editor-model.ts';
-test('editor availability returns own unworked minutes without freeing actual work or hiding overload',()=>{
- assert.equal(editableMinutes({free:90,overload:0},[]),90);
- assert.equal(editableMinutes({free:90,overload:0},[{minutes:120,actual_minutes:30}]),180);
- assert.equal(editableMinutes({free:0,overload:60},[{minutes:120,actual_minutes:30}]),30);
- assert.equal(editableMinutes({free:0,overload:180},[{minutes:120,actual_minutes:0}]),0);
- assert.equal(editableMinutes({free:15,overload:0},[{minutes:45,actual_minutes:60}]),15);
- assert.equal(editableMinutes({free:17,overload:0},[{minutes:61,actual_minutes:12}]),66);
+import {changeAllocation,paymentReservationExpired} from '../src/features/production/editor-model.ts';
+test('changing one day keeps exact minutes and allocations in other weeks',()=>{
+ const rows=[{day:'2026-12-03',minutes:65},{day:'2026-12-10',minutes:105}];
+ assert.deepEqual(changeAllocation(rows,'2026-12-03',95,100),[{day:'2026-12-03',minutes:95},rows[1]]);
+ assert.deepEqual(changeAllocation(rows,'2026-12-03',0,100),[rows[1]]);assert.equal(rows[0].minutes,65);
 });
-import {combineCalendars,type CalendarData,type CapacityDay} from '../src/features/production/model.ts';
-test('workshop calendar sums permitted makers without duplicating shared blocks',()=>{
- const day:CapacityDay={day:'2026-12-03',work:360,buffer:60,held:120,confirmed:0,appointments:30,free:150,overload:0,blocked:false};
- const block={id:'shared',start_date:'2026-12-10',end_date:'2026-12-10',reason:null};
- const calendar:CalendarData={days:[day],allocations:[],appointments:[],blocks:[block]};
- const combined=combineCalendars([calendar,{...calendar,days:[{...day,free:0,overload:45,blocked:true}]}]);
- assert.equal(combined.days[0].free,150);assert.equal(combined.days[0].overload,45);assert.equal(combined.days[0].work,720);assert.equal(combined.days[0].blocked,false);assert.equal(combined.blocks?.length,1);
+test('payment expiry explanation requires the actual cause, no current plan, and unpaid due date',()=>{
+ const due='2026-12-02T18:00:00Z',now=Date.parse('2026-12-03T00:00:00Z');
+ const expired={state:'released',expires_at:due,released_reason:'payment_timeout',updated_at:due};
+ assert.equal(paymentReservationExpired([expired],due,0,now),true);
+ assert.equal(paymentReservationExpired([{...expired,released_reason:null}],due,0,now),false);
+ assert.equal(paymentReservationExpired([expired],null,0,now),false);
+ assert.equal(paymentReservationExpired([expired],due,100,now),false);
+ assert.equal(paymentReservationExpired([expired,{state:'confirmed',expires_at:null}],due,0,now),false);
+ assert.equal(paymentReservationExpired([expired,{...expired,released_reason:null,updated_at:'2026-12-02T19:00:00Z'}],due,0,now),false);
 });

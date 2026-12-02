@@ -2,10 +2,10 @@
 import {revalidatePath} from 'next/cache';
 import {requireManager,requirePermission} from '@/features/studio/session';
 import {telegramAdmin} from '@/lib/telegram/http.server';
-import {deliverChatMessage,telegramCall} from '@/lib/telegram/communications.server';
+import {deliverChatMessage,telegramCall,flushTelegramSafely} from '@/lib/telegram/communications.server';
 import {issuerOrigin} from '@/lib/telegram/assertion.server';
 
-export async function connectChat(group:string,enabled:boolean){
+export async function connectChat(group:string,enabled:boolean,notificationThread=''){
   const {user}=await requireManager();
   try{
     let id:number|null=null,name='',botName='';
@@ -13,16 +13,19 @@ export async function connectChat(group:string,enabled:boolean){
       const normalized=group.trim().replace(/^100/,'-100');
       if(!/^-[1-9]\d{0,15}$/.test(normalized)&&!/^@[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(normalized))return {error:'Укажите номер группы или её @username.'};
       const [bot,chat,hook]=await Promise.all([telegramCall('getMe'),telegramCall('getChat',{chat_id:normalized}),telegramCall('getWebhookInfo')]);
-      if(!['group','supergroup'].includes(chat.type)||chat.username||chat.active_usernames?.length)return {error:'Для переписки нужна закрытая группа без публичного адреса.'};
+      if(chat.type!=='supergroup'||!chat.is_forum||chat.username||chat.active_usernames?.length)return {error:'Для переписки нужна закрытая группа с включёнными темами.'};
       if(hook.url!==issuerOrigin(process.env.ROOMLET_SITE_URL)+'/api/telegram/webhook'||hook.allowed_updates?.length&&!hook.allowed_updates.includes('message'))return {error:'Получение сообщений ботом пока не подключено.'};
       const member=await telegramCall('getChatMember',{chat_id:chat.id,user_id:bot.id});
-      if(!['administrator','creator','member'].includes(member.status))return {error:'Добавьте бота в группу с правом отправки сообщений.'};
-      if(member.status==='member'&&chat.permissions?.can_send_messages===false)return {error:'Разрешите боту отправлять сообщения в группу.'};
+      if(member.status!=='administrator'||!member.can_manage_topics)return {error:'В Telegram назначьте бота администратором группы с правом «Управление темами».'};
+      const thread=notificationThread.trim()?Number(notificationThread):null;
+      if(thread!==null&&(!Number.isSafeInteger(thread)||thread<=1))return {error:'Укажите номер темы «Уведомления». General использовать нельзя.'};
+      if(!process.env.TELEGRAM_WEBHOOK_SECRET)return {error:'Получение сообщений ботом пока не подключено.'};
+      await telegramCall('setWebhook',{url:hook.url,secret_token:process.env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:['message','callback_query'],max_connections:1});
       id=chat.id;name=String(chat.title??'Мастерская').slice(0,100);botName=bot.username;
     }
-    const r=await telegramAdmin().rpc('roomlet_configure_chat',{p_actor:user.id,p_group:id,p_name:name,p_bot:botName,p_enabled:enabled});
+    const r=enabled?await telegramAdmin().rpc('roomlet_configure_topics',{p_actor:user.id,p_group:id,p_name:name,p_bot:botName,p_notifications:notificationThread.trim()?Number(notificationThread):null}):await telegramAdmin().rpc('roomlet_configure_chat',{p_actor:user.id,p_group:id,p_name:name,p_bot:botName,p_enabled:false});
     if(r.error)return {error:'Не удалось сохранить подключение.'};
-    revalidatePath('/studio/settings');revalidatePath('/studio/messages');revalidatePath('/custom');
+    await flushTelegramSafely();revalidatePath('/studio/settings');revalidatePath('/studio/messages');revalidatePath('/custom');
     return {saved:true};
   }catch(e){return {error:e instanceof Error?e.message:'Telegram пока недоступен. Попробуйте позже.'};}
 }

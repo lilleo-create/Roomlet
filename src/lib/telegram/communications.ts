@@ -1,18 +1,32 @@
-export type ChatUpdate={updateId:number;messageId:number;chatId:number;senderId:number;name:string;text:string;private:boolean;replyTo:number|null};
+export type Attachment={kind:'photo'|'document'|'video'|'audio'|'voice'|'animation';file_id:string;name:string;size:number|null};
+export type ChatUpdate={updateId:number;messageId:number;chatId:number;senderId:number;name:string;text:string;private:boolean;replyTo:number|null;threadId:number|null;attachment:Attachment|null};
 export function parseChatUpdate(value:unknown):ChatUpdate|null{
   if(!value||typeof value!=='object')return null;
-  const u=value as {update_id?:number;message?:{message_id?:number;text?:string;sender_chat?:unknown;from?:{id?:number;is_bot?:boolean;first_name?:string;last_name?:string};chat?:{id?:number;type?:string};reply_to_message?:{message_id?:number}}};
+  type File={file_id?:string;file_name?:string;file_size?:number};
+  const u=value as {update_id?:number;message?:{message_id?:number;message_thread_id?:number;text?:string;caption?:string;photo?:File[];document?:File;video?:File;audio?:File;voice?:File;animation?:File;sender_chat?:unknown;from?:{id?:number;is_bot?:boolean;first_name?:string;last_name?:string};chat?:{id?:number;type?:string};reply_to_message?:{message_id?:number}}};
   const m=u.message,c=m?.chat,f=m?.from;
-  if(!Number.isSafeInteger(u.update_id)||u.update_id!<0||!Number.isSafeInteger(m?.message_id)||m!.message_id!<=0||!Number.isSafeInteger(c?.id)||!Number.isSafeInteger(f?.id)||f!.id!<=0||f?.is_bot!==false||m?.sender_chat||typeof m?.text!=='string'||!m.text.trim()||m.text.length>3500||m.text.startsWith('/'))return null;
+  if(!Number.isSafeInteger(u.update_id)||u.update_id!<0||!Number.isSafeInteger(m?.message_id)||m!.message_id!<=0||!Number.isSafeInteger(c?.id)||!Number.isSafeInteger(f?.id)||f!.id!<=0||f?.is_bot!==false||m?.sender_chat)return null;
+  let attachment:Attachment|null=null;
+  for(const kind of ['photo','animation','document','video','audio','voice'] as const){const file=kind==='photo'?m?.photo?.at(-1):m?.[kind];if(file){if(typeof file.file_id!=='string'||file.file_id.length>512||file.file_size!==undefined&&(!Number.isSafeInteger(file.file_size)||file.file_size>20*1024*1024||file.file_size<0))return null;attachment={kind,file_id:file.file_id,name:(file.file_name??kind).slice(0,200),size:file.file_size??null};break;}}
+  const text=m?.text??m?.caption??(attachment?'Вложение':'');
+  if(!text.trim()||text.length>3500||text.trimStart().startsWith('/'))return null;
   const privateChat=c?.type==='private';
-  if(privateChat?c!.id!==f.id:!['group','supergroup'].includes(c?.type??'')||c!.id!>=0||!Number.isSafeInteger(m.reply_to_message?.message_id))return null;
-  return {updateId:u.update_id!,messageId:m.message_id!,chatId:c!.id!,senderId:f.id!,name:[f.first_name,f.last_name].filter(Boolean).join(' ').slice(0,100)||'Покупатель',text:m.text.trim(),private:privateChat,replyTo:privateChat?null:m.reply_to_message!.message_id!};
+  if(privateChat?c!.id!==f.id:!['group','supergroup'].includes(c?.type??'')||c!.id!>=0||!Number.isSafeInteger(m!.reply_to_message?.message_id)||!Number.isSafeInteger(m!.message_thread_id)||m!.message_thread_id!<=1)return null;
+  return {updateId:u.update_id!,messageId:m!.message_id!,chatId:c!.id!,senderId:f.id!,name:[f.first_name,f.last_name].filter(Boolean).join(' ').slice(0,100)||'Покупатель',text:text.trim(),private:privateChat,replyTo:privateChat?null:m!.reply_to_message!.message_id!,threadId:privateChat?null:m!.message_thread_id!,attachment};
 }
 export type SendResult={status:'sent'|'failed'|'uncertain';messageId:number|null};
 // A timeout may already have delivered a message. Never automatically retry it.
 export async function sendTelegramText(token:string,chatId:number,text:string,fetcher:typeof fetch=fetch):Promise<SendResult>{
+ return sendTelegramPayload(token,{chat_id:chatId,text},fetcher);
+}
+export type TelegramPayload={chat_id:number;text:string;thread_id?:number|null;attachment?:Attachment|null;reply_markup?:unknown};
+export async function sendTelegramPayload(token:string,p:TelegramPayload,fetcher:typeof fetch=fetch):Promise<SendResult>{
+  // Never allow a group destination without a concrete non-General topic.
+  if(p.chat_id<0&&(!Number.isSafeInteger(p.thread_id)||p.thread_id!<=1))return {status:'failed',messageId:null};
+  const kind=p.attachment?.kind;const method=kind?'send'+kind[0].toUpperCase()+kind.slice(1):'sendMessage';
+  const body={chat_id:p.chat_id,...(p.thread_id?{message_thread_id:p.thread_id}:{}),...(kind?{[kind]:p.attachment!.file_id,caption:p.text.slice(0,1024)}:{text:p.text}),...(p.reply_markup?{reply_markup:p.reply_markup}:{}),link_preview_options:{is_disabled:true}};
   try{
-    const r=await fetcher(`https://api.telegram.org/bot${token}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chatId,text,link_preview_options:{is_disabled:true}}),signal:AbortSignal.timeout(10000),cache:'no-store'});
+    const r=await fetcher(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000),cache:'no-store'});
     const data=await r.json();
     if(r.ok&&data.ok===true&&Number.isSafeInteger(data.result?.message_id))return {status:'sent',messageId:data.result.message_id};
     return {status:data.ok===false?'failed':'uncertain',messageId:null};

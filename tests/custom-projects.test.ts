@@ -22,11 +22,17 @@ test('custom projects: private requests, versioned approval and one linked order
  await user(buyer);await action(request,'accept',1);await user(owner);await action(request,'offer',1,{...proposal,price_minor:1600000});
  await user(buyer);await assert.rejects(action(request,'accept',1),/Proposal changed/);await action(request,'accept',2);
  await user(other);assert.equal((await db.query('select id from custom_proposals')).rows.length,0);
+ await db.exec('reset role');
+ const conversationBefore=(await db.query<{id:string}>('select id from conversations where project_id=$1',[request])).rows[0].id;
+ await db.query("insert into roomlet_private.telegram_topics(conversation_id,group_id,thread_id,title,state) values($1,-1001,99,'Проект','ready')",[conversationBefore]);
+ await db.query("insert into conversation_messages(conversation_id,direction,body,target_chat_id,delivery) values($1,'incoming','Обсуждение проекта',-1001,'sent')",[conversationBefore]);
  await user(owner);await assert.rejects(action(request,'convert',2,{delivery:{method:'pickup',address:'',comment:''}}),/Sales are closed/);
  await db.exec('reset role;update workshop_settings set commerce_released=true;');await user(owner);
  const order=(await action(request,'convert',2,{delivery:{method:'pickup',address:'',comment:''}})).rows[0].id;
  assert.equal((await action(request,'convert',2,{delivery:{method:'pickup',address:'',comment:''}})).rows[0].id,order);
  assert.equal((await db.query('select id from orders')).rows.length,1);
+ await db.exec('reset role');const converted=(await db.query<{id:string;order_id:string}>('select id,order_id from conversations where project_id=$1',[request])).rows[0];assert.equal(converted.id,conversationBefore);assert.equal(converted.order_id,order);assert.equal((await db.query('select id from conversations where order_id=$1',[order])).rows.length,1);assert.equal((await db.query('select id from conversation_messages where conversation_id=$1',[conversationBefore])).rows.length,1);assert.equal((await db.query<{thread_id:number}>('select thread_id from roomlet_private.telegram_topics where conversation_id=$1',[conversationBefore])).rows[0].thread_id,99);await user(owner);
+
  const saved=(await db.query<{customer_id:string;total_minor:number;status:string}>('select customer_id,total_minor,status from orders where id=$1',[order])).rows[0];assert.equal(saved.customer_id,buyer);assert.equal(Number(saved.total_minor),1600000);assert.equal(saved.status,'requested');
  const item=(await db.query<{details_snapshot:{proposal_version:number;planned_minutes:number}}>('select details_snapshot from order_items where order_id=$1',[order])).rows[0];assert.equal(item.details_snapshot.proposal_version,2);assert.equal(item.details_snapshot.planned_minutes,720);
  await assert.rejects(action(request,'offer',2,proposal),/Order already linked/);
