@@ -27,7 +27,7 @@ export function CustomPage({ workshop }: { workshop: { today: string; timezone: 
     <PageHeading title="Индивидуальный проект" description="В основе такой миниатюры — ваш интерьер, эскиз или фотография." />
     <EmptyState variant="project" title="Приём заявок пока закрыт"
       description="В каталоге можно посмотреть модели для изготовления по образцу."
-      action={<Link className="store-primary-link" href="/catalog?availability=made">В каталог под заказ</Link>} /><Link href="/consultation" className="store-primary-link">Записаться на бесплатное обсуждение</Link>
+      action={<Link className="store-primary-link" href="/catalog?availability=made">В каталог под заказ</Link>} /><Link href="/consultation" className="store-primary-link">О консультации</Link>
   </section>;
   return <section className="store-page store-narrow"><PageHeading title="Индивидуальный проект" description={sent ? undefined : "Опишите интерьер и важные детали будущей миниатюры."} />
     {sent ? <EmptyState variant="saved" title="Идея сохранена" description="Демо-черновик доступен в разделе «Мои заказы»." action={<Link href="/profile/orders" className="store-primary-link">Мои заказы</Link>} />

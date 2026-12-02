@@ -24,7 +24,7 @@ export default function GalleryLightbox({title,media,index,open,onClose,onView}:
   return ()=>{if(restoreSwipes)app!.enableVerticalSwipes!();const saved=position.current;if(saved){saved.focus?.focus({preventScroll:true});window.scrollTo({left:saved.x,top:saved.y,behavior:'instant'});}};
  },[open]);
  return <Lightbox open={open} close={onClose} index={index} slides={slides}
-  className="roomlet-lightbox" plugins={[Zoom,Counter]} controller={{aria:true}}
+  className="roomlet-lightbox" plugins={[Zoom,Counter]} controller={{aria:true,closeOnBackdropClick:true}}
   labels={{Lightbox:`Фотографии: ${title}`,Carousel:'Галерея',Slide:'Фотография','Photo gallery':'Фотографии изделия','{index} of {total}':'{index} из {total}','Close':'Закрыть галерею','Next':'Следующая фотография','Previous':'Предыдущая фотография','Zoom in':'Увеличить','Zoom out':'Уменьшить'}}
   carousel={{imageFit:'contain',preload:1,padding:0}}
   zoom={{doubleClickMaxStops:1,maxZoomPixelRatio:2}}

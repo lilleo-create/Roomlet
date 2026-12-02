@@ -101,6 +101,9 @@ export function Skeleton({ className, ...props }: ComponentProps<"div">) {
 }
 
 type StateProps = { title: string; description?: string; action?: ReactNode };
+export function ContextNote({title, description, action}: StateProps) {
+  return <aside className="ui-context-note"><strong>{title}</strong>{description && <p>{description}</p>}{action && <div className="ui-state-action">{action}</div>}</aside>;
+}
 export function PageHeading({ title, description, action, className }: StateProps & { className?: string }) {
   return <div className={classes("ui-page-heading", className)}>
     <div><h1>{title}</h1>{description && <p>{description}</p>}</div>

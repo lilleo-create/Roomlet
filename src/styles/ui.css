@@ -132,11 +132,14 @@ textarea.ui-control { resize: vertical; min-height: 96px; }
 .ui-toast .ui-icon-btn { color: inherit; }
 .ui-toast .ui-icon-btn:hover { color: var(--ink); }
 .ui-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   border: 0;
   border-radius: var(--radius-dialog);
   width: min(440px, calc(100% - 32px));
   max-width: none;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   padding: var(--space-6);
   overflow: auto;
   overscroll-behavior: contain;
@@ -166,3 +169,6 @@ a.ui-order:hover h3 { color: var(--primary); }
 .ui-step--upcoming strong { font-weight: 400; color: var(--muted); }
 .ui-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .ui-empty-room{width:clamp(144px,19vw,220px);height:auto;margin-bottom:24px;color:var(--ink)}
+.ui-context-note{padding:18px 20px;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
+.ui-context-note strong{font-weight:600}.ui-context-note p{color:var(--muted);font-size:14px;line-height:1.55;margin:6px 0 0}
+@media(min-width:768px){.ui-sheet{inset:0;margin:auto;max-height:calc(100dvh - 48px);border-radius:var(--radius-dialog)}}
