@@ -1,10 +1,12 @@
 const previewURL = "http://127.0.0.1:54331";
 
 export function localDemoEnabled() {
+  const embeddedURL=Reflect.get(process,Symbol.for("roomlet.embedded.apiURL"))??previewURL;
   // Only the embedded launcher issues this process-local capability after opening its loopback API.
   return Reflect.get(process, Symbol.for("roomlet.embedded.loopback")) === true
     && process.env.ROOMLET_DEMO_MODE === "true"
-    && Reflect.get(process.env, "NEXT_PUBLIC_SUPABASE_URL") === previewURL;
+    && typeof embeddedURL === "string" && /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(embeddedURL)
+    && Reflect.get(process.env, "NEXT_PUBLIC_SUPABASE_URL") === embeddedURL;
 }
 
 export function supabaseConfig() {

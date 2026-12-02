@@ -38,16 +38,13 @@ export async function todayOverview(){
  }
  const setup:{label:string;description:string;href:string;kind:'products'|'schedule'|'booking'}[]=[];
  if(role==='owner'||role==='admin'){
-  const [products,config,schedule]=await Promise.all([
+  const [products,schedule]=await Promise.all([
    supabase.from('products').select('id',{count:'exact',head:true}),
-   supabase.rpc('roomlet_workshop_business'),
    supabase.from('working_hours').select('minutes,windows'),
   ]);
-  if(products.error||config.error||schedule.error)throw Error('Не удалось проверить подготовку мастерской.');
+  if(products.error||schedule.error)throw Error('Не удалось проверить подготовку мастерской.');
   if(!products.count)setup.push({kind:'products',label:'Добавить изделия',description:'Наполните магазин своими работами',href:'/studio/products/new'});
-  if(!workshop.timezoneConfigured||!schedule.data.some(h=>h.minutes>0)||schedule.data.some(h=>h.minutes>0&&(!Array.isArray(h.windows)||!h.windows.length)))setup.push({kind:'schedule',label:'Настроить рабочее время',description:'Определите удобный график',href:'/studio/settings?section=schedule'});
-  const booking=config.data?.booking;
-  if(!booking?.maker_id||!booking?.windows?.length)setup.push({kind:'booking',label:'Настроить консультации',description:'Выберите время общения с клиентами',href:'/studio/settings?section=calendar'});
+  if(!workshop.timezoneConfigured||!schedule.data.some(h=>h.minutes>0))setup.push({kind:'schedule',label:'Настроить рабочее время',description:'Определите удобный график',href:'/studio/settings?section=schedule'});
  }
  return {day,timezone:workshop.timezone,attention,calendar,setup,people,maker:makerId};
 }

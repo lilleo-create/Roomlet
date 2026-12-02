@@ -5,7 +5,7 @@ import {EmptyRoom} from './EmptyRoom';
 import {
   useEffect, useId, useRef, type ComponentProps, type ReactNode,
 } from "react";
-import { AlertCircle, Box, CalendarDays, Check, CircleCheck, Heart, Package, PencilRuler, Search, ShoppingBag, X } from "lucide-react";
+import { AlertCircle, Box, CalendarDays, Check, CircleCheck, Heart, MessagesSquare, Package, PencilRuler, Search, ShoppingBag, X } from "lucide-react";
 
 function classes(...names: (string | undefined)[]) {
   return names.filter(Boolean).join(" ");
@@ -112,7 +112,7 @@ export function PageHeading({ title, description, action, className }: StateProp
 }
 
 const stateIcons = {
-  catalog: Box, favorites: Heart, cart: ShoppingBag, search: Search,
+  messages: MessagesSquare, catalog: Box, favorites: Heart, cart: ShoppingBag, search: Search,
   calendar: CalendarDays, orders: Package, project: PencilRuler, saved: CircleCheck,
 };
 export function EmptyState({ title, description, action, variant = "catalog", heading: Heading = "h2" }: StateProps & { variant?: keyof typeof stateIcons; heading?: "h1" | "h2" | "h3" }) {

@@ -108,8 +108,8 @@ export function ProductEditor({item, categories, notice, finances=false, showcas
           <div className="inventory-category"><Select name="category_id" label="Категория" value={categoryId} onChange={e=>setCategoryId(e.target.value)} required={status==="published"}>
             <option value="">Выберите категорию</option>{categoryList.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select>
             <IconButton label="Новая категория" onClick={()=>{setCategoryError("");setCategoryOpen(true);}}><Plus size={20}/></IconButton></div>
-          <div className="inventory-pair"><Input name="dimensions" label="Размеры" placeholder="Высота × ширина × глубина, см" maxLength={1000} defaultValue={item.dimensions}/>
-            <Input name="materials" label="Материалы" maxLength={1000} defaultValue={item.materials}/></div>
+          <details className="inventory-advanced"><summary>Размеры и материалы</summary><div className="inventory-pair"><Input name="dimensions" label="Размеры" placeholder="Высота × ширина × глубина, см" maxLength={1000} defaultValue={item.dimensions}/>
+            <Input name="materials" label="Материалы" maxLength={1000} defaultValue={item.materials}/></div></details>
         </section>
         <section><h2>Фотографии</h2><p>Первая фотография станет обложкой. До 12 снимков, каждый до 24 МБ.</p>
           <div className="inventory-gallery">{photos.map((photo,index)=><div key={photo.key} className="inventory-photo">
@@ -124,8 +124,8 @@ export function ProductEditor({item, categories, notice, finances=false, showcas
         <section><h2>Цена и производство</h2>
           <div className="inventory-pair"><Input label="Цена" name="price" inputMode="decimal" required defaultValue={formatMinor(item.price_minor,item.currency)}/>
             <Input label="Валюта" name="currency" required maxLength={3} minLength={3} placeholder="RUB" defaultValue={item.currency}/></div>
-          <div className="inventory-pair">{finances?<Input label="Себестоимость в той же валюте" name="cost" inputMode="decimal" required defaultValue={formatMinor(item.cost_minor,item.currency)}/>:<input type="hidden" name="cost" value="0"/>}
-            <Input label="Плановые трудозатраты, мин" name="planned_minutes" type="number" min={0} max={525600} required defaultValue={item.planned_minutes}/></div>
+          <details className="inventory-advanced"><summary>Затраты и время изготовления</summary><div className="inventory-pair">{finances?<Input label="Себестоимость в той же валюте" name="cost" inputMode="decimal" required defaultValue={formatMinor(item.cost_minor,item.currency)}/>:<input type="hidden" name="cost" value="0"/>}
+            <Input label="Плановые трудозатраты, мин" name="planned_minutes" type="number" min={0} max={525600} required defaultValue={item.planned_minutes}/></div></details>
           <Input label="Готовые экземпляры в наличии" hint="Укажите число свободных экземпляров." name="ready_quantity" type="number" min={0} max={1000} required defaultValue={item.ready_quantity}/>
           <label className="inventory-check"><input type="checkbox" name="made_to_order" defaultChecked={item.made_to_order}/> Доступно под заказ</label>
           <label className="inventory-check"><input type="checkbox" name="requires_sketch" defaultChecked={item.requires_sketch}/> Требуется эскиз</label>

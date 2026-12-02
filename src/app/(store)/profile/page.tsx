@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Bell, CalendarDays, ChevronRight, Heart, LayoutGrid, LogOut, Mail, Package, PencilRuler, Settings, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Bell,  ChevronRight, Heart, LayoutGrid, LogOut, Mail, Package, PencilRuler, Settings, UsersRound, type LucideIcon } from "lucide-react";
 import { ProfileAvatar } from '@/features/profile/ProfileAvatar';
 import { PageHeading } from "@/components/ui";
 import { readAccount } from "@/features/profile/session";
@@ -35,7 +35,6 @@ export default async function ProfilePage() {
     { label: "Избранное", icon: Heart, href: "/favorites" },
     { label: "Уведомления", icon: Bell, href: account ? "/profile/notifications" : undefined },
     ...((account?.role === "owner" || account?.role === "admin") ? [{ label: "Управление командой", icon: UsersRound, href: "/studio/team" }] : []),
-    { label: "Мои бронирования", icon: CalendarDays, href: "/consultation" },
     { label: "Связаться с мастерской", icon: Mail, href: contact??undefined },
     ...(account ? [{ label: "Настройки", icon: Settings, href: "/profile/settings" }] : []),
   ];

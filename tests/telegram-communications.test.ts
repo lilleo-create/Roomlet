@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {commerceDb} from './helpers/commerce-db.ts';
+import {parseChatUpdate,sendTelegramText} from '../src/lib/telegram/communications.ts';
+test('chat parser rejects spoofed, anonymous, command and edited updates',()=>{
+ const message={message_id:4,chat:{id:42,type:'private'},from:{id:42,is_bot:false,first_name:'Анна'},text:'Моя идея'};
+ assert.equal(parseChatUpdate({update_id:3,message})?.text,'Моя идея');
+ for(const m of [{...message,sender_chat:{id:-42}},{...message,from:{id:43,is_bot:false}},{...message,text:'/shop'},{...message,text:'x'.repeat(3501)}])assert.equal(parseChatUpdate({update_id:3,message:m}),null);
+ assert.equal(parseChatUpdate({update_id:3,edited_message:message}),null);
+ assert.equal(parseChatUpdate({update_id:3,message:{...message,chat:{id:-1001,type:'supergroup'},reply_to_message:{message_id:7}}})?.replyTo,7);
+});
+test('Telegram delivery distinguishes definite rejection and ambiguous timeout without retry',async()=>{
+ let calls=0;const timeout=(async()=>{calls++;throw Error('timeout');}) as typeof fetch;
+ assert.equal((await sendTelegramText('local',42,'Hello',timeout)).status,'uncertain');assert.equal(calls,1);
+ assert.equal((await sendTelegramText('local',42,'Hello',(async()=>Response.json({ok:false},{status:403})) as typeof fetch)).status,'failed');
+ assert.deepEqual(await sendTelegramText('local',42,'Hello',(async()=>Response.json({ok:true,result:{message_id:8}})) as typeof fetch),{status:'sent',messageId:8});
+});
+test('communications: private history, live staff rights, fixed group routing and idempotent delivery',async t=>{
+ const db=await commerceDb();t.after(()=>db.close());const owner=randomUUID(),maker=randomUUID(),buyer=randomUUID();
+ await db.query('insert into auth.users(id,email_confirmed_at) values($1,now()),($2,now()),($3,now())',[owner,maker,buyer]);
+ await db.query("update profiles set role=case when id=$1 then 'owner' when id=$2 then 'maker' else 'customer' end",[owner,maker]);
+ await db.query("insert into auth.identities(user_id,provider,provider_id) values($1,'custom:roomlet-telegram','tg:22')",[maker]);
+ const service=async()=>{await db.exec('reset role;set role service_role');};
+ const user=async(id:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');};
+ const ingest=(id:number,chat=42,sender=42,message=id,reply:number|null=null)=>db.query<{id:string|null}>("select roomlet_ingest_chat($1,$2,$3,$4,$5,'Анна','Вопрос') id",[id,chat,sender,message,reply]);
+ const claim=(id:string)=>db.query<{receipt:{chat_id:number;text:string}|null}>('select roomlet_claim_chat_delivery($1) receipt',[id]);
+ await service();assert.equal((await ingest(1)).rows[0].id,null);
+ await assert.rejects(db.query("select roomlet_configure_chat($1,-1001,'Workshop','roomlet_shop_bot',true)",[buyer]),/Manager/);
+ await db.query("select roomlet_configure_chat($1,-1001,'Workshop','roomlet_shop_bot',true)",[owner]);
+ const incoming=(await ingest(1)).rows[0].id!;assert.equal((await ingest(1)).rows[0].id,incoming,'durable queued delivery may resume');
+ assert.equal((await claim(incoming)).rows[0].receipt?.chat_id,-1001);assert.equal((await claim(incoming)).rows[0].receipt,null);
+ await db.query("select roomlet_finish_chat_delivery($1,'sent',500)",[incoming]);assert.equal((await ingest(1)).rows[0].id,null);
+ assert.equal((await ingest(2,-1002,22,10,500)).rows[0].id,null);assert.equal((await ingest(2,-1001,99,10,500)).rows[0].id,null);assert.equal((await ingest(2,-1001,22,10,501)).rows[0].id,null);
+ const reply=(await ingest(2,-1001,22,10,500)).rows[0].id!;assert.equal((await claim(reply)).rows[0].receipt?.chat_id,42);await db.query("select roomlet_finish_chat_delivery($1,'sent',501)",[reply]);
+ await user(buyer);assert.equal((await db.query('select * from conversations')).rows.length,0);assert.equal((await db.query('select * from conversation_messages')).rows.length,0);await assert.rejects(db.query("select roomlet_configure_chat($1,-1001,'Hack','hack_bot',true)",[buyer]),{code:'42501'});
+ await user(owner);const conversation=(await db.query<{id:string;needs_reply:boolean}>('select * from conversations')).rows[0];assert.equal(conversation.needs_reply,false);
+ const key=randomUUID();const queue=()=>db.query<{id:string}>("select roomlet_queue_chat_reply($1,'Ответ из Studio',$2) id",[conversation.id,key]);const queued=(await queue()).rows[0].id;assert.equal((await queue()).rows[0].id,queued);
+ await assert.rejects(db.query("update conversation_messages set body='tampered'"),{code:'42501'});
+ await service();assert.equal((await claim(queued)).rows[0].receipt?.chat_id,42);await db.query("select roomlet_finish_chat_delivery($1,'uncertain',null)",[queued]);assert.equal((await claim(queued)).rows[0].receipt,null);
+ await db.exec('reset role');await db.query("update profiles set maker_permissions='{}' where id=$1",[maker]);await service();assert.equal((await ingest(3,-1001,22,11,500)).rows[0].id,null);
+ await user(maker);assert.equal((await db.query('select * from conversations')).rows.length,0);await assert.rejects(db.query("select roomlet_queue_chat_reply($1,'Не разрешено',$2)",[conversation.id,randomUUID()]),/Permission/);
+ await db.exec('reset role;set role anon');assert.equal((await db.query<{status:{enabled:boolean}}>('select roomlet_chat_status() status')).rows[0].status.enabled,true);await assert.rejects(db.query('select * from conversations'),{code:'42501'});
+});

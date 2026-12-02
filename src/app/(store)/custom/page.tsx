@@ -1,3 +1,4 @@
+import {DiscussProject} from '@/features/messages/DiscussProject';
 import {CustomPage} from '@/features/store/Custom';
 import {isDemoCatalog} from '@/features/store/catalog-data';
 import {readPublicSchedule} from '@/features/booking/public-schedule';
@@ -7,5 +8,5 @@ import {ProjectsWorkspace} from '@/features/projects/ProjectsWorkspace';
 import {readProjects} from '@/features/projects/data';
 export default async function CustomProject(){
  if(await isDemoCatalog()){const schedule=await readPublicSchedule().catch(()=>null);return <CustomPage workshop={schedule?{timezone:schedule.timezone,today:todayInStudio(new Date(),schedule.timezone)}:null}/>;}
- return <section className="store-page store-narrow"><PageHeading title="Индивидуальный проект" description="Миниатюра по вашему интерьеру, эскизу или фотографии."/><ProjectsWorkspace {...await readProjects()}/></section>;
+ return <section className="store-page store-narrow"><PageHeading title="Индивидуальный проект" description="Миниатюра по вашему интерьеру, эскизу или фотографии."/><DiscussProject/><ProjectsWorkspace {...await readProjects()}/></section>;
 }

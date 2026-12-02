@@ -59,7 +59,7 @@ test('Calendar: shared capacity, atomic appointments and production holds',async
 
 
 test('Production: 12h allocation, expiry, paid protection and rollback',async t=>{
- const db=await commerceDb();t.after(()=>db.close());const owner=randomUUID(),maker=randomUUID(),buyer=randomUUID(),order=randomUUID(),item=randomUUID();
+ const db=await commerceDb();t.after(()=>db.close());await db.exec("set time zone 'Europe/Moscow'");const owner=randomUUID(),maker=randomUUID(),buyer=randomUUID(),order=randomUUID(),item=randomUUID();
  await db.query('insert into auth.users(id,email_confirmed_at) values($1,now()),($2,now()),($3,now())',[owner,maker,buyer]);
  await db.query("update profiles set role=case when id=$1 then 'owner' when id=$2 then 'maker' else 'customer' end",[owner,maker]);
  await db.exec("update workshop_settings set timezone='Europe/Moscow',buffer_minutes=60;update working_hours set minutes=360");

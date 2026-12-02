@@ -1,5 +1,6 @@
 export const orderStatuses = {requested:'На рассмотрении',confirmed:'Подтверждён',in_progress:'В работе',ready:'Готов к передаче',delivered:'Завершён',cancelled:'Отменён'};
 export type Order = {
+ item_titles?:string|null;
  id:string;number:number;is_test:boolean;status:keyof typeof orderStatuses;order_origin:'store'|'manual';customer_id:string|null;assigned_to:string|null;
  currency:string;total_minor:number;deposit_minor:number;paid_minor:number;delivery_paid_minor:number;needs_review:boolean;
  production_status:string;payment_status:string;delivery_status:string;payment_due_at:string|null;

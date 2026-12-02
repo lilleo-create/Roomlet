@@ -18,7 +18,9 @@ export async function readSettings(){
   const business=Object.fromEntries(Object.entries(defaultBusiness).map(([k,v])=>[k,{...v,...config.data?.[k]}])) as Business;
   business.workshop.currency=workshop.currency;
   business.communications.telegram=resolveSupportUsername(workshop.telegramSupport,process.env.TELEGRAM_SUPPORT_USERNAME)??'';
-  return {booking:{...defaultBooking,...config.data?.booking} as BookingConfig,calendarPeople:await calendarPeople(),workshop,commerceReleased:(await checkoutSettings()).released,business:role!=='maker'?business:null,version:stamp.data.updated_at as string,
+  const chat=role!=='maker'?await supabase.rpc('roomlet_chat_settings'):null;
+  if(chat?.error)throw Error('Не удалось проверить подключение Telegram.');
+  return {chat:chat?.data as import('@/features/messages/ConnectionForm').ChatConnection|null,booking:{...defaultBooking,...config.data?.booking} as BookingConfig,calendarPeople:await calendarPeople(),workshop,commerceReleased:(await checkoutSettings()).released,business:role!=='maker'?business:null,version:stamp.data.updated_at as string,
     schedule:{timezone:workshop.timezone,buffer:workshop.bufferMinutes,days:hours.data as Schedule['days']},jobs:jobs.data as {id:string;starts_at:string|null;ends_at:string|null}[]};
 }
 export type SettingsData=Awaited<ReturnType<typeof readSettings>>;
