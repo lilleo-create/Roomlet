@@ -11,6 +11,7 @@ alter table public.custom_proposals drop constraint custom_proposals_currency_ch
 alter table public.orders add column workflow_kind text check(workflow_kind in ('ready','made','custom')),
  add column proposal_state text check(proposal_state in ('discussion','offered','changes','accepted')),
  add column proposal_version integer not null default 0,
+ add column sandbox_plan_version integer check(sandbox_plan_version is null or (payment_sandbox and is_test and sandbox_plan_version>0)),
  add column wishes text not null default '' check(length(wishes)<=3000);
 drop policy proposal_read on public.custom_proposals;
 create policy proposal_read on public.custom_proposals for select to authenticated using(
@@ -148,6 +149,45 @@ begin
  insert into roomlet_private.commerce_receipts values(auth.uid(),p_key,'terms-'||p_action,payload,o.id);
 end $$;
 
+-- A revised deposit may already be partly funded. The deadline covers the missing deposit only.
+create function roomlet_private.deposit_overdue(o public.orders) returns boolean language sql volatile set search_path='' as $$
+ select coalesce(o.payment_due_at<=clock_timestamp(),false) and
+ case when o.workflow_kind in ('made','custom') then o.proposal_state='accepted' and o.paid_minor<o.deposit_minor
+ else o.paid_minor=0 end
+$$;
+
+-- Simulated progress exists only on an owner's own versioned payment sandbox order. It updates
+-- that test order and its history, without invoking inventory, planning, booking or manual-ledger RPCs.
+create function public.roomlet_sandbox_manufacture(p_order uuid,p_action text,p_version integer,p_key uuid) returns void
+language plpgsql security definer set search_path='' as $$
+declare o public.orders;prior roomlet_private.commerce_receipts;payload jsonb:=jsonb_build_object('version',p_version);
+begin
+ perform pg_advisory_xact_lock(6141042);perform roomlet_private.payment_owner(p_order);
+ select * into strict o from public.orders where id=p_order for update;
+ if o.workflow_kind is null or o.workflow_kind not in ('made','custom') or p_key is null or p_version is null or p_action is null or p_action not in ('plan','start','ready','complete') then raise exception 'Invalid test transition';end if;
+ select * into prior from roomlet_private.commerce_receipts where actor_id=auth.uid() and request_id=p_key;
+ if found then
+  if prior.order_id<>o.id or prior.operation<>'sandbox-'||p_action or prior.payload<>payload then raise exception 'Idempotency conflict';end if;return;
+ end if;
+ if o.proposal_version<>p_version or o.proposal_state is distinct from 'accepted' or o.needs_review or roomlet_private.deposit_overdue(o) then raise exception 'Buyer acceptance required';end if;
+ perform roomlet_private.assert_terms_mutable(o.id);
+ if o.paid_minor<o.deposit_minor then raise exception 'Prepayment required';end if;
+ if p_action='plan' and o.status in ('confirmed','in_progress') and o.sandbox_plan_version is distinct from p_version then
+  update public.orders set sandbox_plan_version=p_version where id=o.id;
+ elsif p_action='start' and o.status='confirmed' then
+  if o.sandbox_plan_version is distinct from p_version then raise exception 'Test plan required';end if;
+  update public.orders set status='in_progress',production_status='active' where id=o.id;
+ elsif p_action='ready' and o.status='in_progress' then
+  if o.sandbox_plan_version is distinct from p_version then raise exception 'Test plan required';end if;
+  update public.orders set status='ready',production_status='ready' where id=o.id;
+ elsif p_action='complete' and o.status='ready' then
+  if o.paid_minor<o.total_minor then raise exception 'Full payment required';end if;
+  update public.orders set status='delivered',delivery_status='received' where id=o.id;
+ else raise exception 'Invalid test transition';end if;
+ insert into public.order_events(order_id,actor_id,kind) values(o.id,auth.uid(),'sandbox_'||p_action);
+ insert into roomlet_private.commerce_receipts values(auth.uid(),p_key,'sandbox-'||p_action,payload,o.id);
+end $$;
+
 -- Preserve earlier orders, planning concurrency, role checks and calendar history.
 create or replace function public.roomlet_order_action(p_order uuid,p_action text,p_data jsonb,p_key uuid) returns void
 language plpgsql security definer set search_path='' as $$
@@ -161,14 +201,17 @@ declare o public.orders;begin
  end if;
  if o.workflow_kind in ('made','custom') then
   if p_action='confirm' or (p_action in ('start','ready','complete') or (p_action='payment' and p_data->>'kind'='receipt')) and o.proposal_state is distinct from 'accepted' then raise exception 'Buyer acceptance required';end if;
-  if p_action='ready' and o.status<>'in_progress' then raise exception 'Start manufacture first';end if;
  end if;
+ if p_action='ready' and o.status<>'in_progress' and exists(select 1 from public.order_items i where i.order_id=o.id and i.kind<>'ready') then raise exception 'Start manufacture first';end if;
  if p_action='complete' and p_data ? 'delivery' then
   perform roomlet_private.check_contact(o.contact,p_data->'delivery',exists(select 1 from auth.identities where user_id=o.customer_id and provider='custom:roomlet-telegram'));
   update public.orders set delivery=p_data->'delivery',handover_date=(now() at time zone (o.terms->>'timezone'))::date where id=o.id;
  end if;
  if p_action in ('confirm','cancel') then perform roomlet_private.assert_terms_mutable(p_order);end if;
  perform public.roomlet_order_action_base(p_order,p_action,p_data,p_key);
+ if o.workflow_kind in ('made','custom') and p_action='payment' and p_data->>'kind'='receipt' and p_data->>'purpose'='product' and roomlet_private.deposit_overdue(o) then
+  update public.orders set needs_review=true,proposal_state='changes' where id=o.id;
+ end if;
 end $$;
 
 -- The confirmation stage may precede the calendar plan; manufacture itself still needs every item's plan.
@@ -176,6 +219,7 @@ create or replace function roomlet_private.require_order_production_plan() retur
 begin
  if new.status in ('confirmed','in_progress') and old.status is distinct from new.status
   and not(new.status='confirmed' and coalesce(new.workflow_kind in ('made','custom'),false) and coalesce(new.proposal_state='accepted',false))
+  and not(new.payment_sandbox and new.is_test and new.status='in_progress' and coalesce(new.workflow_kind in ('made','custom') and new.proposal_state='accepted' and new.sandbox_plan_version=new.proposal_version,false))
   and exists(select 1 from public.order_items i where i.order_id=new.id and i.kind<>'ready' and not exists(
    select 1 from public.production_jobs j where j.order_item_id=i.id and j.status in ('planned','active') and j.planned_minutes>0 and
     (select coalesce(sum(a.minutes),0) from public.production_allocations a where a.job_id=j.id and
@@ -276,13 +320,18 @@ $$;
 do $$ declare body text;begin
  body:=pg_get_functiondef('public.roomlet_payment_quote(uuid)'::regprocedure);
  if position('not(o.paid_minor=0 and o.payment_due_at<=clock_timestamp())' in body)=0 then raise exception 'Unexpected payment quote';end if;
- body:=replace(body,'not(o.paid_minor=0 and o.payment_due_at<=clock_timestamp())','not(o.paid_minor=0 and coalesce(o.payment_due_at<=clock_timestamp(),false))');
+ body:=replace(body,'not(o.paid_minor=0 and o.payment_due_at<=clock_timestamp())','not roomlet_private.deposit_overdue(o)');
+ body:=replace(body,'foreach choice_purpose in array', 'if o.workflow_kind in (''made'',''custom'') and roomlet_private.deposit_overdue(o) then return jsonb_build_object(''terms_version'',o.terms_version,''options'',''[]''::jsonb);end if;
+ foreach choice_purpose in array');
 
  body:=replace(body,'elsif o.status in','elsif (o.workflow_kind is null or o.workflow_kind=''ready'' or roomlet_private.proposal_payment(o,choice_purpose)) and o.status in');
  body:=replace(body,'stage:=''balance''','stage:=case when o.deposit_minor=0 and o.paid_minor=0 then ''full'' else ''balance'' end');
  execute body;
  body:=pg_get_functiondef('public.roomlet_payment_reserve(uuid,text,text,uuid,bigint,uuid)'::regprocedure);
  if position('Server amount required' in body)=0 then raise exception 'Unexpected payment reservation';end if;
+ -- A retry with an earlier actor key must not hand back a link after the current deposit deadline.
+ body:=replace(body,'perform roomlet_private.payment_owner(p_order);','perform roomlet_private.payment_owner(p_order);
+ if p_kind=''receipt'' and exists(select 1 from public.orders due where due.id=p_order and due.workflow_kind in (''made'',''custom'') and roomlet_private.deposit_overdue(due)) then raise exception ''Agreed conditions required'';end if;');
  body:=replace(body,'if p_parent is not null or p_amount is not null then', 'if o.workflow_kind in (''made'',''custom'') and not roomlet_private.proposal_payment(o,p_purpose) then raise exception ''Agreed conditions required'';end if;
   if p_parent is not null or p_amount is not null then');
  body:=replace(body,'stage:=''balance''','stage:=case when o.deposit_minor=0 and o.paid_minor=0 then ''full'' else ''balance'' end');
@@ -290,10 +339,16 @@ do $$ declare body text;begin
  body:=pg_get_functiondef('public.roomlet_payment_apply(uuid,text,text,text)'::regprocedure);
  body:=replace(body,'o.terms_version<>r.terms_version','(o.terms_version<>r.terms_version or coalesce(o.proposal_state in (''offered'',''changes''),false))');
  body:=replace(body,'needs_review=needs_review or late','needs_review=needs_review or coalesce(late,false),proposal_state=case when late and workflow_kind in (''made'',''custom'') then ''changes'' else proposal_state end');
- body:=replace(body,'o.payment_due_at<=clock_timestamp()','coalesce(o.payment_due_at<=clock_timestamp(),false)');
+ body:=replace(body,'(o.paid_minor=0 and o.payment_due_at<=clock_timestamp())','roomlet_private.deposit_overdue(o)');
  execute body;
  body:=pg_get_functiondef('public.roomlet_order_action_base(uuid,text,jsonb,uuid)'::regprocedure);
+ body:=replace(body,'or o.production_status=''none'' then','or not exists(select 1 from public.order_items i where i.order_id=o.id and i.kind<>''ready'') then');
  body:=replace(body,'payment_due_at<=clock_timestamp()','coalesce(payment_due_at<=clock_timestamp(),false)');
+ execute body;
+ body:=pg_get_functiondef('roomlet_private.expire_order_reservations()'::regprocedure);
+ if position('where status=''confirmed'' and payment_due_at<=clock_timestamp() and paid_minor=0 and not needs_review' in body)=0 then raise exception 'Unexpected order expiry';end if;
+ body:=replace(body,'where status=''confirmed'' and payment_due_at<=clock_timestamp() and paid_minor=0 and not needs_review',
+ 'where (status=''confirmed'' or (workflow_kind in (''made'',''custom'') and status in (''in_progress'',''ready''))) and payment_due_at<=clock_timestamp() and not needs_review and roomlet_private.deposit_overdue(orders)');
  execute body;
  body:=pg_get_functiondef('public.roomlet_payment_review(uuid)'::regprocedure);
  body:=replace(body,'if not o.needs_review', 'perform roomlet_private.assert_terms_mutable(o.id);
@@ -302,10 +357,10 @@ do $$ declare body text;begin
  execute body;
 end $$;
 
-revoke all on function roomlet_private.supersede_proposal_notice(uuid,integer),roomlet_private.assert_terms_mutable(uuid),roomlet_private.apply_accepted_proposal(uuid,public.custom_proposals),
+revoke all on function roomlet_private.deposit_overdue(public.orders),public.roomlet_sandbox_manufacture(uuid,text,integer,uuid),roomlet_private.supersede_proposal_notice(uuid,integer),roomlet_private.assert_terms_mutable(uuid),roomlet_private.apply_accepted_proposal(uuid,public.custom_proposals),
  roomlet_private.proposal_plan_guard(),roomlet_private.zero_deposit_allocation(),roomlet_private.proposal_payment(public.orders,text),
  public.roomlet_checkout(uuid,jsonb),public.roomlet_order_proposal(uuid,text,integer,jsonb,uuid),public.roomlet_custom_action(uuid,text,integer,jsonb,uuid) from public,anon,authenticated;
-grant execute on function public.roomlet_checkout(uuid,jsonb),public.roomlet_order_proposal(uuid,text,integer,jsonb,uuid),public.roomlet_custom_action(uuid,text,integer,jsonb,uuid) to authenticated;
+grant execute on function public.roomlet_sandbox_manufacture(uuid,text,integer,uuid),public.roomlet_checkout(uuid,jsonb),public.roomlet_order_proposal(uuid,text,integer,jsonb,uuid),public.roomlet_custom_action(uuid,text,integer,jsonb,uuid) to authenticated;
 -- Small permission-scoped facts for the list and the detail view. No plan rows or payment identifiers leave the RPC.
 create function public.roomlet_order_steps(p_orders uuid[]) returns jsonb language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_object_agg(o.id,jsonb_build_object(

@@ -1,7 +1,7 @@
 export const orderStatuses = {requested:'На рассмотрении',confirmed:'Подтверждён',in_progress:'В работе',ready:'Готов к передаче',delivered:'Завершён',cancelled:'Отменён'};
 export type Order = {
  workflow_kind?:'ready'|'made'|'custom'|null;proposal_state?:'discussion'|'offered'|'changes'|'accepted'|null;proposal_version?:number;wishes?:string;
- made?:boolean;has_plan?:boolean;has_refund?:boolean;active_request?:boolean;
+ sandbox_plan_version?:number|null;made?:boolean;has_plan?:boolean;has_refund?:boolean;active_request?:boolean;
  payment_sandbox?:boolean;delivery_cost_minor?:number|null;
  item_titles?:string|null;
  photo?:{src:string;alt:string};
@@ -19,11 +19,13 @@ export type CheckoutSettings={made_enabled?:boolean;ready_enabled?:boolean;relea
 export type BuyerContact={name:string;phone:string;email:string;telegram:boolean};
 export const money=(value:number,currency:string)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency,minimumFractionDigits:value%100?2:0,maximumFractionDigits:2}).format(value/100);
 export function minor(value:string){const normalized=value.trim().replace(',','.');if(!/^\d{1,10}(\.\d{1,2})?$/.test(normalized))return null;const [whole,fraction='']=normalized.split('.');const n=Number(whole)*100+Number(fraction.padEnd(2,'0'));return n>0&&Number.isSafeInteger(n)?n:null;}
-export const eventLabels:Record<string,string>={terms_offered:'Мастер предложил условия',terms_changes:'Покупатель предложил изменения',terms_accepted:'Покупатель подтвердил условия',requested:'Заказ отправлен',manual_created:'Заказ добавлен мастером',confirm:'Условия подтверждены',payment:'Платёж записан',assign:'Изменён ответственный',start:'Изготовление начато',ready:'Заказ готов',complete:'Получение подтверждено',cancel:'Заказ отменён',note:'Заметка мастерской',reservation_expired:'Срок резерва истёк',payment_test_created:'Создан заказ для тестовой оплаты',payment_requested:'Создан запрос в ЮKassa',online_payment:'ЮKassa подтвердила оплату',online_refund:'ЮKassa подтвердила возврат',delivery_price_agreed:'Согласована стоимость доставки',payment_test_reviewed:'Проверены тестовые условия после истечения резерва'};
+export const eventLabels:Record<string,string>={sandbox_plan:'Подтверждён тестовый план',sandbox_start:'Проверено начало изготовления',sandbox_ready:'Подтверждена тестовая готовность',sandbox_complete:'Завершена тестовая передача',terms_offered:'Мастер предложил условия',terms_changes:'Покупатель предложил изменения',terms_accepted:'Покупатель подтвердил условия',requested:'Заказ отправлен',manual_created:'Заказ добавлен мастером',confirm:'Условия подтверждены',payment:'Платёж записан',assign:'Изменён ответственный',start:'Изготовление начато',ready:'Заказ готов',complete:'Получение подтверждено',cancel:'Заказ отменён',note:'Заметка мастерской',reservation_expired:'Срок резерва истёк',payment_test_created:'Создан заказ для тестовой оплаты',payment_requested:'Создан запрос в ЮKassa',online_payment:'ЮKassa подтвердила оплату',online_refund:'ЮKassa подтвердила возврат',delivery_price_agreed:'Согласована стоимость доставки',payment_test_reviewed:'Проверены тестовые условия после истечения резерва'};
 
+export type SandboxStep='plan'|'start'|'ready'|'complete';
+export const sandboxSteps:Record<string,SandboxStep|undefined>={sandbox_plan:'plan',sandbox_start:'start',sandbox_ready:'ready',sandbox_complete:'complete'};
 export function orderNext(order:Order){
  const next=(group:'attention'|'waiting'|'working'|'completed',text:string,action:string='none')=>({group,text,action});
- if(order.status==='delivered'||order.status==='cancelled')return next('completed',order.status==='delivered'?'Передан покупателю':'Заказ отменён');
+ if(order.status==='delivered'||order.status==='cancelled')return next('completed',order.status==='delivered'?(order.payment_sandbox?'Тестовая передача завершена':'Передан покупателю'):'Заказ отменён');
  const terms=order.workflow_kind==='made'||order.workflow_kind==='custom';
  if(terms){
   if(order.proposal_state==='offered')return next('waiting','Покупатель проверяет условия','await_terms');
@@ -36,6 +38,12 @@ export function orderNext(order:Order){
   if(order.has_refund)return next('attention','Проверить расчёты после возврата','payments');
   if(order.payment_sandbox&&!order.active_request)return next('attention','Запросить оплату','payments');
   return next('waiting',order.paid_minor<order.deposit_minor&&order.deposit_minor<order.total_minor?'Ожидается предоплата':'Ожидается оплата','payments');
+ }
+ if(terms&&order.payment_sandbox){
+  if(order.status==='ready')return next('attention','Завершить тестовую передачу','sandbox_complete');
+  if(order.sandbox_plan_version!==order.proposal_version)return next('attention','Подтвердить тестовый план','sandbox_plan');
+  if(order.status==='in_progress')return next('working','Подтвердить тестовую готовность','sandbox_ready');
+  return next('attention','Проверить начало изготовления','sandbox_start');
  }
  if(order.status==='ready')return next('attention','Подтвердить передачу','complete');
  if(order.status==='in_progress')return next('working','Завершить изготовление','ready');

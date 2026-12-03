@@ -1,6 +1,7 @@
 'use server';
 import {createRoomletClient} from '@/lib/supabase/server';
-import {requirePermission} from '@/features/studio/session';
+import type {SandboxStep} from './model';
+import {requirePermission,requireOwner} from '@/features/studio/session';
 import {flushTelegramSafely} from '@/lib/telegram/communications.server';
 import {reconcilePayment} from '@/lib/payments/service.server';
 import {revalidatePath} from 'next/cache';
@@ -20,6 +21,8 @@ const messages:Record<string,string>={
  'Prepayment and confirmed conditions required':'Проверьте предоплату и подтверждённые условия.',
  'Resolve payments before cancellation':'Сначала урегулируйте полученные платежи и возвраты.',
  'Refund exceeds receipts':'Возврат превышает полученную сумму.',
+ 'Test plan required':'Сначала подтвердите тестовый план для текущей версии условий.',
+ 'Invalid test transition':'Этот тестовый шаг уже завершён или пока недоступен. Обновите карточку.',
  'Payment in progress':'Предыдущий платёж или возврат ещё обрабатывается. Проверьте его состояние в разделе «Оплата».',
  'Buyer acceptance required':'Сначала покупателю нужно подтвердить актуальную версию условий.',
  'Start manufacture first':'Сначала сохраните план и начните изготовление.',
@@ -73,4 +76,12 @@ export async function orderProposal(id:string,action:'offer'|'accept'|'changes',
  if(result.error)return {error:errorMessage(result.error.message)};
  await flushTelegramSafely();
  revalidatePath('/studio/orders');revalidatePath('/studio/orders/'+id);revalidatePath('/profile/orders');revalidatePath('/profile/orders/'+id);return {ok:true};
+}
+
+export async function advanceSandboxManufacture(order:string,step:SandboxStep,version:number,key:string){
+ const {supabase}=await requireOwner();
+ if(!validRequest(key,{})||!Number.isSafeInteger(version))return {error:'Обновите карточку тестового заказа.'};
+ const result=await supabase.rpc('roomlet_sandbox_manufacture',{p_order:order,p_action:step,p_version:version,p_key:key});
+ if(result.error)return {error:errorMessage(result.error.message)};
+ revalidatePath('/studio/orders');revalidatePath('/studio/orders/'+order);revalidatePath('/profile/orders/'+order);return {ok:true};
 }

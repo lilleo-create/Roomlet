@@ -77,9 +77,12 @@ test('Production: 12h allocation, expiry, paid protection and rollback',async t=
  assert.equal((await db.query<{v:number}>('select (roomlet_calendar_day($1::date,$2)->>\'free\')::int v',[start,maker])).rows[0].v,300);
  await db.query('select roomlet_refresh_calendar()');
  assert.equal((await db.query<{state:string}>('select state from production_allocations where job_id=$1',[job])).rows[0].state,'released');
- await save();
+ await save();await db.query("select roomlet_order_action($1,'confirm',jsonb_build_object('ready_date',current_date+10,'handover_date',current_date+12),$2)",[order,randomUUID()]);
  await db.query('select roomlet_order_action($1,$2,$3::jsonb,$4)',[order,'payment',JSON.stringify({purpose:'product',kind:'receipt',amount_minor:5000}),randomUUID()]);
  assert.ok((await db.query<{state:string}>("select state from production_allocations where job_id=$1 and state<>'released'",[job])).rows.every(x=>x.state==='confirmed'));
+ await assert.rejects(db.query("select roomlet_order_action($1,'ready','{}',$2)",[order,randomUUID()]),/Start manufacture/);
+ await db.query("select roomlet_order_action($1,'start','{}',$2)",[order,randomUUID()]);
+ assert.equal((await db.query<{status:string}>('select status from orders where id=$1',[order])).rows[0].status,'in_progress');
  await db.exec('reset role');await db.query("update production_allocations set expires_at=now()-interval '1 day' where job_id=$1",[job]);await db.exec('set role authenticated');
  await db.query('select roomlet_refresh_calendar()');assert.equal((await db.query<{v:number}>('select (roomlet_calendar_day($1::date,$2)->>\'free\')::int v',[start,maker])).rows[0].v,0);
  await assert.rejects(db.query('insert into blocked_periods(start_date,end_date) values($1::date,$1::date)',[start]),/scheduled|Production|Calendar/i);

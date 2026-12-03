@@ -10,7 +10,8 @@ import {orderDetail} from '@/features/orders/data';
 import {OrderView} from '@/features/orders/OrderView';
 import {OrderControls} from '@/features/orders/OrderControls';
 import {OrderTerms} from '@/features/orders/OrderTerms';
-import {orderNext} from '@/features/orders/model';
+import {SandboxManufactureButton} from '@/features/orders/SandboxManufactureButton';
+import {orderNext,sandboxSteps} from '@/features/orders/model';
 
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const staff=await requirePermission('orders'),{id}=await params,data=await orderDetail(id),order=data.order;
@@ -27,7 +28,8 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  const allowedTerms=!order.payment_sandbox||staff.role==='owner'&&order.customer_id===staff.user.id;
  const proposal=!allowedTerms?undefined:!order.proposal_state?(canIntroduceTerms?<details><summary>Предложение покупателю</summary>{terms}</details>:undefined):next.action==='offer'||next.action==='await_terms'?terms:<details className="order-section-row"><summary>Согласованные условия</summary>{terms}</details>;
  const canConfirm=!order.payment_sandbox&&['confirm','review','start','ready','complete'].includes(next.action);
- const primary=legacyPlan||next.action==='plan'?(canEditPlan?<OrderPlanButton/>:undefined):
+ const step=sandboxSteps[next.action];
+ const primary=step&&allowedTerms?<SandboxManufactureButton order={id} version={order.proposal_version??0} step={step} label={next.text}/>:legacyPlan||next.action==='plan'?(canEditPlan?<OrderPlanButton/>:undefined):
   next.action==='payments'&&manager?(order.payment_sandbox?<Link className="ui-text-link" href="#order-payments">Открыть оплату</Link>:<OrderActionDialog label="Проверить оплату" title="Оплата заказа">{controls('money')}</OrderActionDialog>):
   canConfirm?<OrderActionDialog label={next.text} title={next.text}>{controls('primary')}</OrderActionDialog>:undefined;
  return <StudioShell active="orders"><div className="order-workspace"><div className="order-header-line">
@@ -36,6 +38,6 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  <OrderView {...data} studio financial={manager} actions={primary} proposal={proposal}
   paymentControls={<PaymentSection order={order} studio/>}
   chatHref={canAccess(staff.role,staff.permissions,'customers')?'/studio/messages?order='+id:undefined}
-  productionSummary={!order.made?'Готовое изделие':order.payment_sandbox?'Тестовый заказ · часы не резервируются':order.has_plan?'План изготовления сохранён':'Работа пока не запланирована'} production={production}/>
+  productionSummary={!order.made?'Готовое изделие':order.payment_sandbox?'Тестовый заказ · часы не резервируются':order.production_status==='ready'?'Изготовление завершено':order.has_plan?'План изготовления сохранён':'Работа пока не запланирована'} production={production}/>
  </div></StudioShell>;
 }
