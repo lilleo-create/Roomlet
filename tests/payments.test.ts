@@ -34,6 +34,8 @@ test('Stage D: isolated accounting, permissions, idempotency, late payment and r
  await settle(refund.id,'succeeded');await settle(refund.id,'succeeded');
  await user(owner);assert.equal(Number((await db.query<{paid_minor:number}>('select paid_minor from orders where id=$1',[order])).rows[0].paid_minor),580000);
  await db.exec('reset role');assert.equal((await db.query('select id from production_allocations')).rows.length,0);assert.equal((await db.query('select id from order_reservations')).rows.length,0);
+ await assert.rejects(db.query("insert into workshop_appointments(customer_id,maker_id,order_id,kind,topic,starts_at,ends_at,timezone) values($1,$1,$2,'pickup','Sandbox',now()+interval '2 days',now()+interval '2 days 15 minutes','UTC')",[owner,order]),/Sandbox cannot reserve appointments/);
+ assert.equal((await db.query('select id from workshop_appointments')).rows.length,0);
  await db.query('update orders set is_test=false where id=$1',[order]).then(()=>assert.fail('sandbox must stay test'),()=>{});
  await user(owner);const late=await fixture('ready');const latePayment=await reserve(late);
  await db.exec('reset role');await db.query("update orders set payment_due_at=now()-interval '1 hour' where id=$1",[late]);
