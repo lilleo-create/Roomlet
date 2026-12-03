@@ -1,5 +1,8 @@
 export type PaymentMessageData={event:'request'|'reminder'|'confirmed'|'canceled';stage:'deposit'|'full'|'balance'|'delivery'|'refund';order_id:string;number:string;title:string;buyer:string;amount_minor:number;total_minor:number;remaining_minor:number;deposit_minor:number;late:boolean;is_test:boolean;message?:string;delivery_label?:string};
 export type PaymentNotice={id:string;request_id:string;state:string;request:boolean;reminder:boolean;cooldown:boolean;reminder_link:'unknown'|'current'|'changed'|null};
+export function selectedPaymentPurpose<T extends {purpose:string}>(options:readonly T[],purpose:string){
+ return options.find(option=>option.purpose===purpose);
+}
 export function paymentNoticeActions(notices:PaymentNotice[],requestId:string|null|undefined,hasLink:boolean){
  const request=notices.find(notice=>notice.request&&notice.request_id===requestId);
  const reminder=notices.find(notice=>notice.reminder&&notice.request_id===requestId);

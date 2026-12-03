@@ -51,6 +51,7 @@ test('Каталожное изготовление требует принят�
  const payment=(await db.query<{r:{id:string}}>("select roomlet_payment_reserve($1,'receipt','product',null,null,$2) r",[sandbox,randomUUID()])).rows[0].r;
  await assert.rejects(proposal(sandbox,'offer',1,{...offer,price_minor:16000}),/Payment in progress/);
  await db.exec('reset role');await db.query("select roomlet_payment_apply($1,'fixture-provider','succeeded',null)",[payment.id]);await user(owner);
+ await assert.rejects(proposal(sandbox,'offer',1,{...offer,price_minor:14600}),/Minimum test payment/);
  await proposal(sandbox,'offer',1,{...offer,price_minor:16000});assert.equal((await quote()).options.length,0);
  await proposal(sandbox,'accept',2);assert.equal((await quote()).options[0].amount_minor,374);
  assert.equal((await db.query('select id from order_payments where order_id=$1',[sandbox])).rows.length,1);

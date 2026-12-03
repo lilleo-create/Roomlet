@@ -30,6 +30,7 @@ export function Checkout({products,settings,contact,onOpen,manufacture,ownerSand
   try{const result=await checkoutOrder(attempt.current.key,data);if(result.error){setError(result.error);return;}if(result.id){if(!manufacture)selected.forEach(x=>removeLine(lineKey(x.line)));router.push('/profile/orders/'+result.id);router.refresh();}}
   catch{setError('Не удалось получить ответ. Повторная отправка безопасна.');}finally{sending.current=false;setSaving(false);}
  }
+ if(ownerSandbox&&currency!=='RUB')return <p className="store-small">Для закрытой проверки оплаты выберите изделие с ценой в рублях.</p>;
  if((!settings.enabled||made&&settings.made_enabled===false||!made&&settings.ready_enabled===false)&&!testing)return <p className="store-small">{manufacture?'Приём заявок на изготовление пока закрыт.':'Приём заказов пока закрыт. Изделия сохранены в корзине.'}</p>;
  if(!settings.courier&&!settings.pickup)return <p className="order-alert">Мастерская пока не настроила получение заказов. Корзина сохранена.</p>;
  if(unavailable)return <p className="order-alert">{manufacture?'Изделие сейчас недоступно для изготовления.':'В корзине есть тестовые или недоступные изделия. Удалите их перед оформлением.'}</p>;

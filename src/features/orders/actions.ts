@@ -1,12 +1,14 @@
 'use server';
 import {createRoomletClient} from '@/lib/supabase/server';
-import type {SandboxStep} from './model';
+import {smallPaymentHint,type SandboxStep} from './model';
 import {requirePermission,requireOwner} from '@/features/studio/session';
 import {flushTelegramSafely} from '@/lib/telegram/communications.server';
 import {reconcilePayment} from '@/lib/payments/service.server';
 import {revalidatePath} from 'next/cache';
 
 const messages:Record<string,string>={
+ 'Sandbox requires RUB':'Для тестовой оплаты выберите изделие с ценой в рублях.',
+ 'Minimum test payment':smallPaymentHint,
  'Production plan required before confirmation':'Сначала распределите часы изготовления в плане производства.',
  'Sales are closed':'Приём заказов пока закрыт. Корзина сохранена.',
  'Price changed':'Цена изменилась. Обновите корзину перед оформлением.',

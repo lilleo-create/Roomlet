@@ -5,7 +5,7 @@ import {useRouter} from 'next/navigation';
 import {Button,ContextNote,Dialog,Select,StatusTag,Textarea} from '@/components/ui';
 import {GuideHelpButton} from '@/features/studio/guides/GuideHelpButton';
 import {copyPaymentLink} from '@/lib/payments/copy';
-import {paymentMessage,paymentMoney,paymentNoticeActions,paymentTitle,type PaymentNotice} from '@/lib/payments/messages';
+import {paymentMessage,paymentMoney,paymentNoticeActions,paymentTitle,selectedPaymentPurpose,type PaymentNotice} from '@/lib/payments/messages';
 import {existingPaymentLink,preparePaymentRequest,remindPayment,type PaymentQuote} from './payment-actions';
 
 const stages={deposit:'Предоплата',full:'Полная оплата',balance:'Остаток',delivery:'Доставка',refund:'Возврат'};
@@ -41,7 +41,8 @@ export function PaymentRequestDialog({order,configured,quote,notices,open,onOpen
   const [purpose,setPurpose]=useState(''),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[link,setLink]=useState('');
   const inFlight=useRef(false),attempt=useRef<{signature:string;key:string}|null>(null);
   const reminderKeys=useRef(new Map<string,{key:string;previousNotice?:string}>());
-  const choice=quote.options.find(option=>option.purpose===purpose)??quote.options[0];
+  const choice=selectedPaymentPurpose(quote.options,purpose);
+  if(open&&purpose&&!choice){setPurpose('');setError('');setFeedback('');setLink('');}
   const note=choice?drafts[choice.purpose]??choice.message??'':'';
   const canCopy=!!(choice?.request_id&&choice.confirmation_url);
   const {request,reminder,waitingForReminder,cooling,canRemind}=paymentNoticeActions(notices,choice?.request_id,canCopy);
@@ -94,12 +95,13 @@ export function PaymentRequestDialog({order,configured,quote,notices,open,onOpen
     <Dialog open={open} onClose={()=>{if(!busy)onOpenChange(false);}} title={title}>
       <div className="payment-request-dialog">
         {!configured&&<ContextNote title="ЮKassa ещё не подключена" description="Здесь можно проверить условия и текст. Ссылка станет доступна после подключения."/>}
+        {(quote.options.length>1||!choice&&quote.options.length>0)&&<Select label="Назначение платежа" value={choice?.purpose??''} disabled={!!busy}
+            onChange={event=>{setPurpose(event.target.value);setFeedback('');setError('');setLink('');}}>
+            {!choice&&<option value="" disabled>Выберите назначение</option>}
+            {quote.options.map(option=><option key={option.purpose} value={option.purpose}>{stages[option.stage]}</option>)}
+        </Select>}
         {choice&&preview?<>
           <header><strong>{paymentTitle(choice.title)}</strong><p>{choice.number} · {choice.buyer}</p></header>
-          {quote.options.length>1&&<Select label="Назначение платежа" value={choice.purpose} disabled={!!busy}
-            onChange={event=>{setPurpose(event.target.value);setFeedback('');setError('');setLink('');}}>
-            {quote.options.map(option=><option key={option.purpose} value={option.purpose}>{stages[option.stage]}</option>)}
-          </Select>}
           <div className="payment-request-amount" data-guide="payment-amount"><span>{stages[choice.stage]} к оплате</span><strong>{paymentMoney(choice.amount_minor)}</strong><small>По согласованным условиям заказа</small></div>
           {configured&&canSend&&<GuideHelpButton guide="payment"/>}
           {!choice.request_id&&<Textarea data-guide="payment-message" label="Сообщение покупателю (необязательно)" maxLength={1000} value={note} disabled={!!busy}
@@ -122,9 +124,9 @@ export function PaymentRequestDialog({order,configured,quote,notices,open,onOpen
           </div>}
           {cooling&&!waitingForReminder&&<p className="order-hint">{reminderStatus.cooldown}</p>}
           {link&&link===choice.confirmation_url&&<a href={link} className="ui-text-link" target="_blank" rel="noopener noreferrer">Открыть ссылку ↗</a>}
-        </>:!error&&<ContextNote title="Сейчас нечего запрашивать" description="Доступная сумма появится после согласования условий или стоимости доставки."/>}
+        </>:quote.options.length>0?<ContextNote title="Выбранный платёж изменился" description="Выберите доступное назначение, чтобы продолжить."/>:<ContextNote title="Сейчас нечего запрашивать" description="Доступная сумма появится после согласования условий или стоимости доставки."/>}
         {error&&<p role="alert" className="order-error">{error}</p>}
-        {feedback&&<p role="status">{feedback}</p>}
+        {feedback&&choice&&<p role="status">{feedback}</p>}
       </div>
     </Dialog>
   </>;

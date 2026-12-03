@@ -10,21 +10,22 @@ export async function todayOverview(){
  const day=todayInStudio(new Date(),workshop.timezone);
  const attention:{label:string;count:number;href:string}[]=[];
  if(canAccess(role,permissions,'orders')){
+  const refreshed=await supabase.rpc('roomlet_refresh_orders');
+  if(refreshed.error)throw Error('Не удалось обновить состояние заказов.');
+  const workflowFilters=[['payment','Ожидают оплаты']];
+  if(canAccess(role,permissions,'calendar'))workflowFilters.push(['planning','Запланировать изготовление']);
   const checks=await Promise.all([
    supabase.from('orders').select('id',{count:'exact',head:true}).eq('is_test',false).eq('status','requested'),
    supabase.from('orders').select('id',{count:'exact',head:true}).eq('is_test',false).eq('needs_review',true).not('status','in','(cancelled,delivered)'),
    supabase.from('orders').select('id',{count:'exact',head:true}).eq('is_test',false).in('status',['confirmed','in_progress','ready']).lt('ready_date',day),
-   supabase.from('orders').select('id',{count:'exact',head:true}).eq('is_test',false).eq('status','confirmed').in('payment_status',['unpaid','partial']),
+   ...workflowFilters.map(([filter])=>supabase.rpc('roomlet_search_orders',{p_search:'',p_filter:filter,p_page:1})),
   ]);
   if(checks.some(r=>r.error))throw Error('Не удалось загрузить задачи по заказам.');
-  ['Новые заказы','Требуют проверки','Просрочена готовность','Ожидают оплаты'].forEach((label,i)=>{if(checks[i].count)attention.push({label,count:checks[i].count!,href:'/studio/orders?filter='+['requested','review','overdue','payment'][i]});});
-  if(canAccess(role,permissions,'calendar')){
-   const unplanned=await supabase.from('order_items').select('id,order_id,title_snapshot,orders!inner(is_test,status),production_jobs(id,status)').neq('kind','ready').eq('orders.is_test',false).in('orders.status',['requested','confirmed','in_progress']);
-   if(unplanned.error)throw Error('Не удалось проверить планы изготовления.');
-   for(const item of unplanned.data){
-    if(!item.production_jobs.some(job=>job.status!=='cancelled'))attention.push({label:'Запланировать: '+item.title_snapshot,count:1,href:'/studio/orders/'+item.order_id});
-   }
-  }
+  ['Новые заказы','Требуют проверки','Просрочена готовность'].forEach((label,i)=>{if(checks[i].count)attention.push({label,count:checks[i].count!,href:'/studio/orders?filter='+['requested','review','overdue'][i]});});
+  workflowFilters.forEach(([filter,label],index)=>{
+   const count=checks[index+3].data.total;
+   if(count)attention.push({label,count,href:'/studio/orders?filter='+filter});
+  });
  }
  if(canAccess(role,permissions,'customers')){
   const projects=await supabase.from('custom_requests').select('status').eq('payment_sandbox',false).is('order_id',null).in('status',['new','accepted']);

@@ -1,5 +1,5 @@
 export type CapacityDay={day:string;work:number;buffer:number;held:number;confirmed:number;appointments:number;free:number;overload:number;blocked:boolean;personal?:number};
-export type Allocation={id:string;job_id:string;item_id:string;maker_id:string;work_date:string;minutes:number;actual_minutes:number;state:'held'|'confirmed'|'released'|'done';title:string;order_id:string;number:number;planned_minutes:number;job_actual_minutes:number;ready_date:string|null};
+export type Allocation={id:string;job_id:string;item_id:string|null;can_edit_plan:boolean;can_open_order:boolean;maker_id:string;work_date:string;minutes:number;actual_minutes:number;state:'held'|'confirmed'|'released'|'done';title:string;order_id:string|null;number:number|null;planned_minutes:number;job_actual_minutes:number;ready_date:string|null};
 export type Appointment={id:string;customer_id:string;maker_id:string;order_id:string|null;client_name?:string;kind:'consultation'|'sketch'|'pickup';topic:string;contact:string;starts_at:string;ends_at:string;timezone:string;status:'confirmed'|'cancelled'|'completed'|'no_show';version:number};
 export type CalendarData={days:CapacityDay[];allocations:Allocation[];appointments:Appointment[];blocks?:import('../studio/workshop').Block[]};
 export type Slot={starts_at:string;ends_at:string};

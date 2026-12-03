@@ -22,6 +22,15 @@ export function minor(value:string){const normalized=value.trim().replace(',','.
 export const eventLabels:Record<string,string>={sandbox_plan:'Подтверждён тестовый план',sandbox_start:'Проверено начало изготовления',sandbox_ready:'Подтверждена тестовая готовность',sandbox_complete:'Завершена тестовая передача',terms_offered:'Мастер предложил условия',terms_changes:'Покупатель предложил изменения',terms_accepted:'Покупатель подтвердил условия',requested:'Заказ отправлен',manual_created:'Заказ добавлен мастером',confirm:'Условия подтверждены',payment:'Платёж записан',assign:'Изменён ответственный',start:'Изготовление начато',ready:'Заказ готов',complete:'Получение подтверждено',cancel:'Заказ отменён',note:'Заметка мастерской',reservation_expired:'Срок резерва истёк',payment_test_created:'Создан заказ для тестовой оплаты',payment_requested:'Создан запрос в ЮKassa',online_payment:'ЮKassa подтвердила оплату',online_refund:'ЮKassa подтвердила возврат',delivery_price_agreed:'Согласована стоимость доставки',payment_test_reviewed:'Проверены тестовые условия после истечения резерва'};
 
 export type SandboxStep='plan'|'start'|'ready'|'complete';
+export function proposalAmounts(total:number,percent:number,paid:number){
+ const deposit=Math.ceil(total*percent/100);
+ return {deposit,beforeWork:Math.max(0,deposit-paid),beforeHandover:Math.max(0,total-Math.max(deposit,paid)),overpaid:Math.max(0,paid-total)};
+}
+export function hasSmallPayment(total:number,percent:number,paid:number){
+ const {beforeWork,beforeHandover}=proposalAmounts(total,percent,paid);
+ return [beforeWork,beforeHandover].some(amount=>amount>0&&amount<100);
+}
+export const smallPaymentHint='Каждая сумма к оплате в тестовой ЮKassa должна быть не меньше 1 ₽. Измените цену или долю предоплаты.';
 export const sandboxSteps:Record<string,SandboxStep|undefined>={sandbox_plan:'plan',sandbox_start:'start',sandbox_ready:'ready',sandbox_complete:'complete'};
 export function orderNext(order:Order){
  const next=(group:'attention'|'waiting'|'working'|'completed',text:string,action:string='none')=>({group,text,action});

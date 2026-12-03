@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {commerceDb} from './helpers/commerce-db.ts';
-import {canUseGuide, guideHelpHref, guideProgressWrite, guides, resolveGuideReplay, visibleGuideSteps} from '../src/features/studio/guides/model.ts';
+import {canUseGuide, guideConfig, guideHelpHref, guideProgressWrite, guides, resolveGuideReplay, visibleGuideSteps} from '../src/features/studio/guides/model.ts';
 
 test('Studio guide steps follow the available anchors and role permissions', () => {
   const sections = new Set(['nav-today','nav-calendar','nav-orders','nav-products','nav-more']);
@@ -19,6 +19,7 @@ test('Studio guide steps follow the available anchors and role permissions', () 
   assert.equal(canUseGuide('manufacture','maker',['orders']), false);
   assert.equal(guideHelpHref('manufacture','maker',['calendar']), '/studio/calendar');
   assert.equal(guideHelpHref('manufacture','maker',['calendar','orders']), '/studio/orders');
+  assert.match(guideConfig('manufacture','maker',['calendar']).instructions[0],/внутреннее задание/);
   assert.equal(canUseGuide('terms','maker',['customers']), true);
   assert.equal(canUseGuide('handover','maker',['customers']), false);
   assert.equal(canUseGuide('refund','admin',[]), false);

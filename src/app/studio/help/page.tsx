@@ -13,7 +13,7 @@ export default async function StudioHelpPage() {
     <div className="sg-help">
       {guideIds.filter(id => canUseGuide(id,role,permissions) &&
         (id !== 'payment' && id !== 'refund' || sandboxConfigured)).map(id => {
-        const guide = guideConfig(id);
+        const guide = guideConfig(id,role,permissions);
         const href = guideHelpHref(id,role,permissions);
         const waitsForAction = guide.insideForm || id === 'first-order' || id === 'messages-reply';
         const replay = href + (href.includes('?') ? '&' : '?') + 'guide=' + id;

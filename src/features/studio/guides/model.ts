@@ -205,7 +205,13 @@ export function canUseGuide(id: GuideId, role: string, permissions: readonly str
   return !guide.permission || canAccess(role, permissions, guide.permission);
 }
 
-export function guideConfig(id: GuideId): Guide {
+export function guideConfig(id: GuideId,role?:string,permissions:readonly string[]=[]): Guide {
+  if(id==='manufacture'&&role&&!canAccess(role,permissions,'orders')){
+    return {...guides.manufacture,instructions:[
+      'В календаре откройте своё внутреннее задание и нажмите «Изменить план». Для нового задания выберите «Добавить событие» → «Изготовление» → «Внутреннее задание».',
+      ...guides.manufacture.instructions.slice(1),
+    ]};
+  }
   return guides[id];
 }
 
