@@ -4,6 +4,8 @@ import {requireManager,requirePermission} from '@/features/studio/session';
 import {telegramAdmin} from '@/lib/telegram/http.server';
 import {deliverChatMessage,telegramCall,flushTelegramSafely} from '@/lib/telegram/communications.server';
 import {issuerOrigin} from '@/lib/telegram/assertion.server';
+import {after} from 'next/server';
+import {traceTelegram} from '@/lib/telegram/telemetry';
 
 export async function connectChat(group:string,enabled:boolean,notificationThread=''){
   const {user}=await requireManager();
@@ -35,10 +37,19 @@ export async function replyToConversation(conversation:string,body:string,key:st
   try{
     const queued=await supabase.rpc('roomlet_queue_chat_reply',{p_conversation:conversation,p_body:body,p_key:key});
     if(queued.error)return {error:'Не удалось сохранить ответ. Проверьте подключение и обновите переписку.'};
-    await flushTelegramSafely();await deliverChatMessage(queued.data);
+    await traceTelegram('studio_reply',undefined,()=>deliverChatMessage(queued.data));after(flushTelegramSafely);
     revalidatePath('/studio/messages');
     return {saved:true};
   }catch(e){revalidatePath('/studio/messages');return {error:e instanceof Error?e.message:'Статус отправки не подтверждён. Проверьте историю.'};}
+}
+
+export async function retryMessage(id:string){
+ const {supabase}=await requirePermission('customers');
+ if(!/^[a-f0-9-]{36}$/i.test(id))return {error:'Сообщение недоступно.'};
+ const result=await supabase.rpc('roomlet_retry_chat',{p_id:id});
+ if(result.error)return {error:'Повторная отправка недоступна. Обновите переписку и проверьте состояние сообщения.'};
+ try{await traceTelegram('studio_retry',undefined,()=>deliverChatMessage(id));after(flushTelegramSafely);revalidatePath('/studio/messages');return {saved:true};}
+ catch{revalidatePath('/studio/messages');return {error:'Не удалось подтвердить отправку. Обновите переписку.'};}
 }
 
 export async function beginDiscussion(conversation:string){

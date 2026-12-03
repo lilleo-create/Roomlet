@@ -18,6 +18,7 @@ test('project UI stays in Telegram; identity creation respects existing and deta
  const m={message_id:7,chat:{id:42,type:'private'},from:{id:42,is_bot:false},text:'Ответ',reply_to_message:{message_id:3}};
  assert.equal(parseChatUpdate({update_id:9,message:m})?.replyTo,3);
  assert.equal(parsePrivateInteraction({update_id:9,message:{...m,text:'Привет'}})?.action,null);
+ assert.equal(parsePrivateInteraction({update_id:9,message:{...m,text:'/start custom'}})?.action,'project_menu');
 });
 
 test('explicit first-message inquiry, attachments, reply restoration and project conversion preserve one history',async t=>{

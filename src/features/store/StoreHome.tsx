@@ -8,8 +8,8 @@ import "./home.css";
 
 const materials = {src:"/images/workshop-materials.webp", alt:"Оконная рама, шпон и кисть на столе мастера"};
 
-export function StoreHome({ products, demo = false, composition = "a" }: {
-  products: readonly Product[]; demo?: boolean; composition?: "a" | "b";
+export function StoreHome({ products, demo = false, customEnabled, composition = "a" }: {
+  products: readonly Product[]; demo?: boolean; customEnabled?:boolean; composition?: "a" | "b";
 }) {
   const ordered = [...products].sort((a,b) => availabilityOrder(a) - availabilityOrder(b));
   return <div className={`home-composition composition-${composition}`}>
@@ -26,8 +26,8 @@ export function StoreHome({ products, demo = false, composition = "a" }: {
     <section className="home-project">
       {ordered.length > 0 && <div className="home-project-photo"><Photo photo={materials} sizes="(max-width: 760px) 95vw, 45vw" /></div>}
       <div><h2>Индивидуальный проект</h2>
-        <p>{demo ? "Воссоздадим в миниатюре комнату из вашей любимой истории." : "Миниатюра по вашей идее. Приём новых заявок пока закрыт."}</p>
-        <Link href="/custom">{demo ? "Описать идею" : "Об индивидуальном заказе"}</Link>
+        <p>{demo||customEnabled ? "Расскажите о своей идее — обсудим миниатюру, детали и референсы." : customEnabled===false?"Миниатюра по вашей идее. Приём новых заявок пока закрыт.":"Миниатюра по вашему интерьеру, эскизу или фотографии."}</p>
+        <Link href="/custom">{demo||customEnabled ? "Обсудить проект" : "Об индивидуальном заказе"}</Link>
       </div>
     </section>
     <Link className="home-archive" href="/catalog?availability=archive">Архив работ</Link>

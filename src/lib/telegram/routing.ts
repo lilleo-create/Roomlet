@@ -13,7 +13,7 @@ export function parsePrivateInteraction(raw:unknown):{updateId:number;senderId:n
  if(cb){if(cb.message?.from?.is_bot!==true||typeof cb.id!=='string'||cb.id.length>200||typeof cb.data!=='string'||!/^(orders|done|menu|project_menu|project_write|(?:context|order|project):[a-f0-9-]{36})$/.test(cb.data))return null;action=cb.data;}
  else if(m?.text){
   if(/^\/orders(?:@roomlet_shop_bot)?\s*$/i.test(m.text))action='orders';
-  else if(/^\/custom(?:@roomlet_shop_bot)?\s*$/i.test(m.text))action='project_menu';
+  else if(/^\/custom(?:@roomlet_shop_bot)?\s*$/i.test(m.text)||/^\/start(?:@roomlet_shop_bot)?\s+custom\s*$/i.test(m.text))action='project_menu';
   else if(/^\/done(?:@roomlet_shop_bot)?\s*$/i.test(m.text))action='done';
   else{const match=/^\/start(?:@roomlet_shop_bot)?\s+(order|project)_([a-f0-9-]{36})\s*$/i.exec(m.text);if(match)action=match[1].toLowerCase()+':'+match[2].toLowerCase();}
  }

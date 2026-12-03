@@ -1,8 +1,5 @@
-import {createRoomletClient} from '@/lib/supabase/server';
 import {ContextNote} from '@/components/ui';
-export async function DiscussProject(){
-  const db=await createRoomletClient();const r=await db.rpc('roomlet_chat_status');
-  if(r.error)throw Error('Не удалось проверить связь с мастерской.');
-  if(!r.data?.enabled||!r.data.bot_username)return null;
-  return <ContextNote title="Обсудим вашу идею" description="Отправьте заявку ниже. После этого откроется отдельное обсуждение вашего проекта в Telegram."/>;
+export function DiscussProject({chatBot,enabled}:{chatBot:string|null;enabled:boolean}){
+  if(!enabled||!chatBot||!/^[a-zA-Z0-9_]{5,32}$/.test(chatBot))return null;
+  return <ContextNote title="Обсудим вашу идею" description="Напишите мастеру в Telegram или заполните заявку ниже. Условия согласуем до создания заказа." action={<a className="store-primary-link" href={'https://t.me/'+chatBot+'?start=custom'} target="_blank" rel="noopener noreferrer">Написать в Telegram</a>}/>;
 }

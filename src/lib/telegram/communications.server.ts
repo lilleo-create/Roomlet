@@ -2,15 +2,18 @@ import 'server-only';
 import {telegramAdmin} from './http.server';
 import {sendTelegramPayload,sendWithTopicRecovery,topicError,type ChatUpdate} from './communications';
 import {ensureInquiryIdentity} from './inquiry.server';
+import {telegramFetch} from './telemetry';
+import type {TelegramPayload} from './communications';
+type Delivery=TelegramPayload&{needs_context?:boolean;show_context?:boolean;conversation_id:string};
 
-export async function deliverChatMessage(id:string){
+export async function deliverChatMessage(id:string,prepared?:Delivery){
   const token=process.env.TELEGRAM_BOT_TOKEN;
   if(!token)throw Error('Telegram не подключён.');
   const db=telegramAdmin();
-  const claim=await db.rpc('roomlet_claim_chat_delivery',{p_id:id});
+  const claim=prepared?{data:prepared,error:null}:await db.rpc('roomlet_claim_chat_delivery',{p_id:id});
   if(claim.error)throw Error('Не удалось подготовить отправку.');
   if(!claim.data)return;
-  const result=await sendWithTopicRecovery(token,{...claim.data,reply_markup:claim.data.chat_id>0&&claim.data.needs_context?{inline_keyboard:[[{text:'Ответить',callback_data:'context:'+claim.data.conversation_id}]]}:undefined});
+  const result=await sendWithTopicRecovery(token,{...claim.data,reply_markup:claim.data.chat_id>0&&claim.data.show_context&&claim.data.needs_context?{inline_keyboard:[[{text:'Ответить',callback_data:'context:'+claim.data.conversation_id}]]}:undefined},telegramFetch);
   if(result.topicError==='missing'&&claim.data.chat_id<0){
     const recovered=await db.rpc('roomlet_recover_chat_delivery',{p_id:id,p_thread:claim.data.thread_id});
     if(recovered.error)throw Error('Не удалось восстановить тему.');
@@ -18,18 +21,25 @@ export async function deliverChatMessage(id:string){
   }
   const saved=await db.rpc('roomlet_finish_chat_delivery',{p_id:id,p_status:result.status,p_message:result.messageId});
   if(saved.error)throw Error('Ответ Telegram получен, но статус не сохранён. Проверьте переписку перед повторной отправкой.');
+  return result;
 }
 export async function receiveChat(update:ChatUpdate){
   const db=telegramAdmin();
-  if(update.private&&!update.replyTo){const intent=await db.rpc('roomlet_inquiry_intent',{p_sender:update.senderId,p_update:update.updateId});if(intent.error)throw Error('Context unavailable');if(intent.data&&!await ensureInquiryIdentity(update))return {accepted:false,needsLink:true};}
-  const result=await db.rpc('roomlet_ingest_context_message',{p_update:update.updateId,p_chat:update.chatId,p_sender:update.senderId,p_message:update.messageId,p_reply:update.replyTo,p_thread:update.threadId,p_body:update.text,p_attachment:update.attachment});
+  const args={p_update:update.updateId,p_chat:update.chatId,p_sender:update.senderId,p_message:update.messageId,p_reply:update.replyTo,p_thread:update.threadId,p_body:update.text,p_attachment:update.attachment};
+  let result=await db.rpc('roomlet_receive_chat',args);
   if(result.error)throw Error('Message was not saved');
-  if(result.data){await flushTelegram();await deliverChatMessage(result.data);const receipt=await db.rpc('roomlet_chat_receipt',{p_id:result.data});if(receipt.error)throw Error('Receipt unavailable');return {accepted:true,ackUpdateId:receipt.data?.update_id as number,startsProject:receipt.data?.starts_project===true,delivered:receipt.data?.delivery==='sent'};}return {accepted:false};
+  if(result.data?.needs_identity){if(!await ensureInquiryIdentity(update))return {accepted:false,needsLink:true};result=await db.rpc('roomlet_receive_chat',args);if(result.error)throw Error('Message was not saved');}
+  const item=result.data;
+  if(item?.id){
+    if(item.needs_topic)await flushTopics();
+    const sent=item.payload?await deliverChatMessage(item.id,item.payload):item.needs_topic?await deliverChatMessage(item.id):undefined;
+    return {accepted:true,ackUpdateId:item.update_id as number,startsProject:item.starts_project===true,delivered:sent?.status==='sent'||item.delivery==='sent'};
+  }return {accepted:false};
 }
 
 // Small durable outbox, drained by the existing Node server. Each DB claim is atomic
 // across processes. A lost Telegram response stays uncertain, never creates a duplicate.
-export async function flushTelegram(){
+export async function flushTopics(){
   const token=process.env.TELEGRAM_BOT_TOKEN;if(!token)return;
   const db=telegramAdmin();
   for(let i=0;i<20;i++){
@@ -41,13 +51,19 @@ export async function flushTelegram(){
     }catch(e){if(e instanceof TelegramRejected){const reason=topicError(e.description);status=reason==='missing'?'missing':'failed';if(reason==='unchanged'&&r.data.operation==='rename'){status='ready';thread=r.data.thread_id;}}}
     const saved=await db.rpc('roomlet_finish_topic',{p_id:r.data.id,p_status:status,p_thread:thread});if(saved.error)throw Error('Не удалось сохранить тему.');
   }
-  for(let i=0;i<20;i++){
-    const r=await db.rpc('roomlet_claim_notice');if(r.error)throw Error('Не удалось проверить уведомления.');if(!r.data)break;
-    const sent=await sendTelegramPayload(token,r.data);
-    const saved=await db.rpc('roomlet_finish_notice',{p_id:r.data.id,p_status:sent.status});if(saved.error)throw Error('Не удалось сохранить статус уведомления.');
-  }
+}
+export async function flushTelegram(){
+  const token=process.env.TELEGRAM_BOT_TOKEN;if(!token)return;
+  const db=telegramAdmin();
+  await flushTopics();
+  // Conversations take priority over non-critical notification work.
   const pending=await db.rpc('roomlet_pending_chat_messages');if(pending.error)throw Error('Не удалось проверить очередь переписки.');
   for(const id of pending.data??[])await deliverChatMessage(id);
+  for(let i=0;i<20;i++){
+    const r=await db.rpc('roomlet_claim_notice');if(r.error)throw Error('Не удалось проверить уведомления.');if(!r.data)break;
+    const sent=await sendTelegramPayload(token,r.data,telegramFetch);
+    const saved=await db.rpc('roomlet_finish_notice',{p_id:r.data.id,p_status:sent.status});if(saved.error)throw Error('Не удалось сохранить статус уведомления.');
+  }
 }
 export async function flushTelegramSafely(){try{await flushTelegram();}catch{console.warn('Telegram outbox deferred');}}
 
@@ -56,7 +72,7 @@ export class TelegramRejected extends Error{constructor(public description:unkno
 export async function telegramCall(method:string,payload:Record<string,unknown>={}){
   const token=process.env.TELEGRAM_BOT_TOKEN;
   if(!token)throw Error('Бот ещё не настроен на сервере.');
-  const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000),cache:'no-store'});
+  const r=await telegramFetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000),cache:'no-store'});
   const data=await r.json();
   if(data.ok===false)throw new TelegramRejected(data.description);
   if(!r.ok||data.ok!==true)throw Error('Ответ Telegram не подтверждён.');

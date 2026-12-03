@@ -39,8 +39,7 @@ export default async function ProfilePage() {
     ...(account ? [{ label: "Настройки", icon: Settings, href: "/profile/settings" }] : []),
   ];
   return <section className="profile-page">
-    <PageHeading title="Мой профиль" action={account &&
-      <Link className="profile-settings-shortcut" href="/profile/settings" aria-label="Настройки профиля"><Settings size={19} strokeWidth={1.65} aria-hidden /></Link>} />
+    <PageHeading title="Мой профиль" />
     <div className="profile-identity">
       <ProfileAvatar src={account?.avatar} />
       <div className="profile-identity-copy">
