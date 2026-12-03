@@ -11,7 +11,7 @@ test('payment UX: agreed sandbox project, server quote, note and dispatch are pr
  await user(owner);const key=randomUUID();const project=(await db.query<{id:string}>('select roomlet_payment_project_fixture($1) id',[key])).rows[0].id;
  assert.equal((await db.query<{id:string}>('select roomlet_payment_project_fixture($1) id',[key])).rows[0].id,project);
  await assert.rejects(db.query("select roomlet_custom_action($1,'convert',0,'{}',$2)",[project,randomUUID()]),/Accept latest/);
- await db.query("select roomlet_custom_action($1,'offer',0,jsonb_build_object('price_minor',590000,'ready_date',(current_date+10)::text,'planned_minutes',60,'note','Согласованный проект','sketches','[]'::jsonb),$2)",[project,randomUUID()]);
+ await db.query("select roomlet_custom_action($1,'offer',0,jsonb_build_object('deposit_percent',30,'price_minor',590000,'ready_date',(current_date+10)::text,'planned_minutes',60,'note','Согласованный проект','sketches','[]'::jsonb),$2)",[project,randomUUID()]);
  await user(other);await assert.rejects(db.query("select roomlet_custom_action($1,'accept',1,'{}',$2)",[project,randomUUID()]),{code:'42501'});
  await user(owner);await db.query("select roomlet_custom_action($1,'accept',1,'{}',$2)",[project,randomUUID()]);
  await db.exec('reset role');const conversation=(await db.query<{id:string}>('select roomlet_private.ensure_conversation(null,$1) id',[project])).rows[0].id;await user(owner);
@@ -36,7 +36,8 @@ test('payment UX: agreed sandbox project, server quote, note and dispatch are pr
  await db.exec('reset role');const notices=await db.query<{payment_payload:{message:string;stage:string}}>('select payment_payload from roomlet_private.chat_notices where payment_request_id=$1',[prepared.id]);assert.equal(notices.rows.length,1);assert.equal(notices.rows[0].payment_payload.message,args[4]);
  await db.query("select roomlet_payment_apply($1,'ux-provider','canceled',null)",[prepared.id]);await db.query("select roomlet_payment_apply($1,'ux-provider','canceled',null)",[prepared.id]);
  assert.equal((await db.query('select id from roomlet_private.chat_notices where payment_request_id=$1',[prepared.id])).rows.length,3);assert.equal((await db.query('select id from order_payments where order_id=$1',[order])).rows.length,0);
- assert.equal((await db.query('select id from roomlet_private.chat_notices where project_id=$1',[project])).rows.length,0);
+ assert.equal((await db.query('select id from roomlet_private.chat_notices where project_id=$1 and recipient_id is null',[project])).rows.length,0);
+ assert.equal((await db.query("select id from roomlet_private.chat_notices where project_id=$1 and recipient_id=$2 and event_key like 'terms-offer:%'",[project,owner])).rows.length,1);
  await db.query("insert into auth.identities(user_id,provider,provider_id) values($1,'custom:roomlet-telegram','tg:42')",[owner]);
  await db.query("select roomlet_configure_chat($1,-1001,'Workshop','roomlet_shop_bot',true)",[owner]);
  const notice=(await db.query<{n:{payment_payload:{event:string}}}>('select roomlet_claim_notice() n')).rows[0].n;assert.equal(notice.payment_payload.event,'canceled');

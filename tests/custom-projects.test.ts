@@ -19,7 +19,7 @@ test('custom projects: private requests, versioned approval and one linked order
  const date=(await db.query<{day:string}>("select to_char(current_date+30,'YYYY-MM-DD') as day")).rows[0].day;
  const proposal={price_minor:1500000,ready_date:date,planned_minutes:720,note:'Дерево, кремовый интерьер',sketches:['https://example.com/sketch.jpg']};
  await user(owner);const offerKey=randomUUID();await action(request,'offer',0,proposal,offerKey);await action(request,'offer',0,proposal,offerKey);assert.equal((await db.query('select id from custom_proposals')).rows.length,1);
- await user(buyer);await action(request,'accept',1);await user(owner);await action(request,'offer',1,{...proposal,price_minor:1600000});
+ await user(buyer);await action(request,'changes',1,{note:'Уточните предоплату'});await assert.rejects(action(request,'accept',1),/Proposal changed/);await user(owner);await action(request,'offer',1,{...proposal,deposit_percent:0,price_minor:1600000});
  await user(buyer);await assert.rejects(action(request,'accept',1),/Proposal changed/);await action(request,'accept',2);
  await user(other);assert.equal((await db.query('select id from custom_proposals')).rows.length,0);
  await db.exec('reset role');
@@ -35,7 +35,7 @@ test('custom projects: private requests, versioned approval and one linked order
 
  const projectNumber=(await db.query<{number:number;public_number:string}>('select number,public_number from custom_requests where id=$1',[request])).rows[0];assert.match(projectNumber.public_number,/^RP-\d{5,}$/);
  await db.exec('reset role');await assert.rejects(db.query('update custom_requests set number=number+1 where id=$1',[request]),/immutable/);await user(owner);
- const saved=(await db.query<{customer_id:string;total_minor:number;status:string}>('select customer_id,total_minor,status from orders where id=$1',[order])).rows[0];assert.equal(saved.customer_id,buyer);assert.equal(Number(saved.total_minor),1600000);assert.equal(saved.status,'requested');
+ const saved=(await db.query<{customer_id:string;total_minor:number;status:string;deposit_minor:number;payment_due_at:Date|null}>('select customer_id,total_minor,status,deposit_minor,payment_due_at from orders where id=$1',[order])).rows[0];assert.equal(saved.customer_id,buyer);assert.equal(Number(saved.total_minor),1600000);assert.equal(saved.status,'confirmed');assert.equal(Number(saved.deposit_minor),0);assert.equal(saved.payment_due_at,null);
  const item=(await db.query<{details_snapshot:{proposal_version:number;planned_minutes:number}}>('select details_snapshot from order_items where order_id=$1',[order])).rows[0];assert.equal(item.details_snapshot.proposal_version,2);assert.equal(item.details_snapshot.planned_minutes,720);
  await assert.rejects(action(request,'offer',2,proposal),/Order already linked/);
  await user(owner);await db.exec('reset role');await db.query("update profiles set maker_permissions='{}' where id=$1",[maker]);await user(maker);await assert.rejects(action(request,'offer',2,proposal),/Permission required/);

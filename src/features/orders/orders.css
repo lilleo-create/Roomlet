@@ -25,3 +25,5 @@
 .payment-message-preview small{display:block;color:#d0cbc3}
 .payment-preview-button{background:#343434;border-radius:8px;padding:12px;margin-top:12px;text-align:center;font-weight:600}
 @media(max-width:400px){.payment-request-dialog{gap:14px}.payment-message-preview{padding:12px}}
+
+.order-percent-choice{border:1px solid var(--line,#d5cfc4);border-radius:1rem;background:transparent;color:inherit;padding:.45rem .8rem;cursor:pointer}.order-percent-choice[aria-pressed=true]{background:#151515;color:#fff}.order-form input[type=range]{accent-color:#151515}

@@ -103,10 +103,12 @@ test('Commerce: реальные заказы, резерв и деньги',asy
  });
  await t.test('изготовление требует половину суммы, начало не резервирует календарные часы',async()=>{
   await user(buyer);const made=(await checkout(randomUUID(),{...data,lines:[{...data.lines[0],mode:'made',quantity:3}]})).rows[0].id;
-  await user(owner);await planOrder(db,made,owner);await act(made,'confirm',{ready_date:'2027-02-10',handover_date:'2027-02-11'});
+  await user(owner);await db.query("select roomlet_order_proposal($1,'offer',0,$2,$3)",[made,{ready_date:'2027-02-10',note:'Три миниатюры',price_minor:30003},randomUUID()]);
+  await user(buyer);await db.query("select roomlet_order_proposal($1,'accept',1,'{}',$2)",[made,randomUUID()]);
+  await user(owner);
   await assert.rejects(act(made,'start'),/Prepayment/);
   const o=(await db.query<{total_minor:number;deposit_minor:number}>('select total_minor,deposit_minor from orders where id=$1',[made])).rows[0];assert.equal(Number(o.total_minor),30003);assert.equal(Number(o.deposit_minor),15002);
-  await act(made,'payment',{kind:'receipt',purpose:'product',amount_minor:15002});await act(made,'start');
+  await act(made,'payment',{kind:'receipt',purpose:'product',amount_minor:15002});await planOrder(db,made,owner);await act(made,'start');
   assert.equal((await db.query('select id from order_reservations where order_id=$1',[made])).rows.length,0);
   await db.exec('reset role');await db.query("update orders set payment_due_at=now()-interval '1 hour' where id=$1",[made]);await user(owner);
   await act(made,'payment',{kind:'receipt',purpose:'product',amount_minor:15001});await act(made,'ready');await act(made,'complete');

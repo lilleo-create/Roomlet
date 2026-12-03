@@ -1,6 +1,8 @@
 'use server';
 import {createRoomletClient} from '@/lib/supabase/server';
 import {requirePermission} from '@/features/studio/session';
+import {flushTelegramSafely} from '@/lib/telegram/communications.server';
+import {reconcilePayment} from '@/lib/payments/service.server';
 import {revalidatePath} from 'next/cache';
 
 const messages:Record<string,string>={
@@ -18,6 +20,14 @@ const messages:Record<string,string>={
  'Prepayment and confirmed conditions required':'Проверьте предоплату и подтверждённые условия.',
  'Resolve payments before cancellation':'Сначала урегулируйте полученные платежи и возвраты.',
  'Refund exceeds receipts':'Возврат превышает полученную сумму.',
+ 'Payment in progress':'Предыдущий платёж или возврат ещё обрабатывается. Проверьте его состояние в разделе «Оплата».',
+ 'Buyer acceptance required':'Сначала покупателю нужно подтвердить актуальную версию условий.',
+ 'Start manufacture first':'Сначала сохраните план и начните изготовление.',
+ 'Separate manufacturing request':'Оформите готовые изделия и заявку на изготовление отдельно.',
+ 'Proposal changed':'Условия уже изменились. Обновите страницу и проверьте последнюю версию.',
+ 'Proposal expired':'Срок готовности прошёл. Мастер должен предложить новую дату.',
+ 'Invalid proposal':'Проверьте описание, цену, дату и процент предоплаты.',
+ 'Invalid references':'Для эскиза укажите ссылку https://.',
  'Invalid transition':'Состояние заказа изменилось. Обновите страницу.',
  'Idempotency conflict':'Данные изменились после отправки. Обновите страницу.',
 };
@@ -44,4 +54,23 @@ export async function changeOrder(id:string,action:string,data:unknown,key:strin
  const result=await supabase.rpc('roomlet_order_action',{p_order:id,p_action:action,p_data:data,p_key:key});
  if(result.error)return {error:errorMessage(result.error.message)};
  revalidatePath('/studio/orders');revalidatePath('/profile/orders');revalidatePath('/catalog');revalidatePath('/');return {ok:true};
+}
+
+export async function orderProposal(id:string,action:'offer'|'accept'|'changes',version:number,data:Record<string,unknown>,key:string){
+ if(!validRequest(key,data)||!Number.isSafeInteger(version))return {error:'Проверьте данные предложения.'};
+ const db=await createRoomletClient();
+ const {data:{user}}=await db.auth.getUser();
+ if(!user)return {error:'Войдите, чтобы продолжить.'};
+ if(action==='offer'){
+  await requirePermission('orders');
+  // The RLS-scoped read only returns operations that this owner may reconcile.
+  const active=await db.from('payment_requests').select('id').eq('order_id',id).in('state',['creating','pending','uncertain']);
+  if(active.error)return {error:'Не удалось проверить состояние платежей. Повторите позже.'};
+  try{for(const request of active.data)await reconcilePayment(request.id);}
+  catch{return {error:'ЮKassa уточняет результат платежа. Новые условия можно отправить после подтверждения результата.'};}
+ }
+ const result=await db.rpc('roomlet_order_proposal',{p_order:id,p_action:action,p_version:version,p_data:data,p_key:key});
+ if(result.error)return {error:errorMessage(result.error.message)};
+ await flushTelegramSafely();
+ revalidatePath('/studio/orders');revalidatePath('/studio/orders/'+id);revalidatePath('/profile/orders');revalidatePath('/profile/orders/'+id);return {ok:true};
 }
