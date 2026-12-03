@@ -1,5 +1,6 @@
 export const orderStatuses = {requested:'На рассмотрении',confirmed:'Подтверждён',in_progress:'В работе',ready:'Готов к передаче',delivered:'Завершён',cancelled:'Отменён'};
 export type Order = {
+ payment_sandbox?:boolean;delivery_cost_minor?:number|null;
  item_titles?:string|null;
  photo?:{src:string;alt:string};
  id:string;number:number;is_test:boolean;status:keyof typeof orderStatuses;order_origin:'store'|'manual';customer_id:string|null;assigned_to:string|null;
@@ -16,7 +17,7 @@ export type CheckoutSettings={released:boolean;enabled:boolean;test_allowed:bool
 export type BuyerContact={name:string;phone:string;email:string;telegram:boolean};
 export const money=(value:number,currency:string)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency}).format(value/100);
 export function minor(value:string){const normalized=value.trim().replace(',','.');if(!/^\d{1,10}(\.\d{1,2})?$/.test(normalized))return null;const [whole,fraction='']=normalized.split('.');const n=Number(whole)*100+Number(fraction.padEnd(2,'0'));return n>0&&Number.isSafeInteger(n)?n:null;}
-export const eventLabels:Record<string,string>={requested:'Заказ отправлен',manual_created:'Заказ добавлен мастером',confirm:'Условия подтверждены',payment:'Платёж записан',assign:'Изменён ответственный',start:'Изготовление начато',ready:'Заказ готов',complete:'Получение подтверждено',cancel:'Заказ отменён',note:'Заметка мастерской',reservation_expired:'Срок резерва истёк'};
+export const eventLabels:Record<string,string>={requested:'Заказ отправлен',manual_created:'Заказ добавлен мастером',confirm:'Условия подтверждены',payment:'Платёж записан',assign:'Изменён ответственный',start:'Изготовление начато',ready:'Заказ готов',complete:'Получение подтверждено',cancel:'Заказ отменён',note:'Заметка мастерской',reservation_expired:'Срок резерва истёк',payment_test_created:'Создан заказ для тестовой оплаты',payment_requested:'Создан запрос в ЮKassa',online_payment:'ЮKassa подтвердила оплату',online_refund:'ЮKassa подтвердила возврат',delivery_price_agreed:'Согласована стоимость доставки',payment_test_reviewed:'Проверены тестовые условия после истечения резерва'};
 
 export function orderNext(order:Order){
  if(order.needs_review)return {group:'attention',text:'Нужно проверить условия'};

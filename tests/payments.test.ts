@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {commerceDb} from './helpers/commerce-db.ts';
+
+test('Stage D: isolated accounting, permissions, idempotency, late payment and refunds',async t=>{
+ const db=await commerceDb();t.after(()=>db.close());
+ const owner=randomUUID(),other=randomUUID(),admin=randomUUID();
+ await db.query('insert into auth.users(id) values($1),($2),($3)',[owner,other,admin]);
+ await db.query("update profiles set role=case when id=$1 then 'owner' when id=$2 then 'admin' else 'customer' end",[owner,admin]);
+ async function user(id:string){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');}
+ const fixture=async(kind='made_to_order',key=randomUUID())=>(await db.query<{id:string}>('select roomlet_payment_fixture($1,$2) id',[kind,key])).rows[0].id;
+ const reserve=async(order:string,kind='receipt',parent:string|null=null,amount:number|null=null,key=randomUUID(),purpose='product')=>(await db.query<{p:{id:string;amount_minor:number;state:string}}>('select roomlet_payment_reserve($1,$2,$3,$4,$5,$6) p',[order,kind,purpose,parent,amount,key])).rows[0].p;
+ async function settle(id:string,status:string,provider='provider-'+id){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub','',false)");await db.exec('set role service_role');await db.query('select roomlet_payment_apply($1,$2,$3,$4)',[id,provider,status,null]);}
+ await user(other);await assert.rejects(fixture(),{code:'42501'});
+ await user(admin);await assert.rejects(fixture(),{code:'42501'});
+ await user(owner);const key=randomUUID(),order=await fixture('made_to_order',key);assert.equal(await fixture('made_to_order',key),order);
+ const first=await reserve(order);assert.equal(Number(first.amount_minor),295000);
+ const aliasKey=randomUUID();assert.equal((await reserve(order,'receipt',null,null,aliasKey)).id,first.id);
+ await user(admin);assert.equal((await db.query('select id from payment_requests')).rows.length,0);await user(owner);
+ await user(other);await assert.rejects(reserve(order),{code:'42501'});assert.equal((await db.query('select id from payment_requests')).rows.length,0);
+ await assert.rejects(db.query('select roomlet_payment_apply($1,$2,$3,$4)',[first.id,'fake','succeeded',null]),{code:'42501'});
+ await settle(first.id,'succeeded');await settle(first.id,'succeeded');
+ await user(owner);assert.equal((await db.query('select id from order_payments where order_id=$1',[order])).rows.length,1);
+ assert.equal((await reserve(order,'receipt',null,null,aliasKey)).id,first.id,'lost alias response must not create the next installment');
+ await db.exec('reset role');await db.query("update orders set payment_due_at=now()-interval '2 days' where id=$1",[order]);await user(owner);
+ const second=await reserve(order);assert.equal(Number(second.amount_minor),295000);assert.notEqual(first.id,second.id);
+ await settle(second.id,'canceled');await user(owner);const replacement=await reserve(order);assert.notEqual(replacement.id,second.id);
+ await settle(replacement.id,'succeeded');await user(owner);
+ await assert.rejects(reserve(order),/Nothing to pay/);
+ const refund=await reserve(order,'refund',first.id,10000);
+ await assert.rejects(reserve(order,'refund',first.id,10000),/Refund already processing/);
+ await assert.rejects(reserve(order,'refund',first.id,290000),/Refund already processing|Refund exceeds/);
+ await settle(refund.id,'succeeded');await settle(refund.id,'succeeded');
+ await user(owner);assert.equal(Number((await db.query<{paid_minor:number}>('select paid_minor from orders where id=$1',[order])).rows[0].paid_minor),580000);
+ await db.exec('reset role');assert.equal((await db.query('select id from production_allocations')).rows.length,0);assert.equal((await db.query('select id from order_reservations')).rows.length,0);
+ await db.query('update orders set is_test=false where id=$1',[order]).then(()=>assert.fail('sandbox must stay test'),()=>{});
+ await user(owner);const late=await fixture('ready');const latePayment=await reserve(late);
+ await db.exec('reset role');await db.query("update orders set payment_due_at=now()-interval '1 hour' where id=$1",[late]);
+ await settle(latePayment.id,'succeeded');await user(owner);
+ assert.equal((await db.query<{needs_review:boolean}>('select needs_review from orders where id=$1',[late])).rows[0].needs_review,true);
+ await db.query('select roomlet_payment_review($1)',[late]);assert.equal((await db.query<{needs_review:boolean}>('select needs_review from orders where id=$1',[late])).rows[0].needs_review,false);
+ await assert.rejects(db.query("select roomlet_order_action($1,'payment',$2,$3)",[order,JSON.stringify({kind:'receipt',purpose:'product',amount_minor:100}),randomUUID()]),/Sandbox/);
+ await db.exec('reset role');assert.equal((await db.query<{commerce_released:boolean}>('select commerce_released from workshop_settings')).rows[0].commerce_released,false);
+ assert.equal((await db.query("select id from roomlet_private.chat_notices where event_key=$1",['payment:'+first.id+':confirmed:buyer'])).rows.length,1);
+ assert.equal((await db.query("select id from roomlet_private.chat_notices where event_key=$1",['payment:'+first.id+':confirmed:team'])).rows.length,1);
+ // New requests and refunds share a durable provider key and immutable HTTP body.
+ await user(owner);const fresh=await fixture('ready'),pending=await reserve(fresh);
+ await db.exec('reset role;set role service_role');
+ const claim=async(body:object)=>(await db.query<{r:{request_body:unknown}|null}>('select roomlet_payment_claim($1,$2) r',[pending.id,JSON.stringify(body)])).rows[0].r;
+ const original=(await claim({amount:'original'}))?.request_body;assert.match(JSON.stringify(original),/RL-\d{5}/);assert.equal(await claim({amount:'changed'}),null);
+ await db.query('select roomlet_payment_failure($1,true)',[pending.id]);
+ assert.deepEqual((await claim({amount:'changed'}))?.request_body,original);
+ await db.query('select roomlet_payment_failure($1,false)',[pending.id]);
+ assert.equal((await db.query<{state:string}>('select state from payment_requests where id=$1',[pending.id])).rows[0].state,'uncertain','retry auth failure cannot release uncertain operation');
+ await db.exec('reset role');await db.query("update payment_requests set submitted_at=now()-interval '25 hours',lease_until=null where id=$1",[pending.id]);await db.exec('set role service_role');assert.equal(await claim({amount:'changed'}),null);
+ await user(owner);assert.equal((await reserve(fresh)).id,pending.id,'unknown old request blocks a new charge');
+ await user(admin);await assert.rejects(db.query("select roomlet_order_action($1,'cancel','{}',$2)",[fresh,randomUUID()]),/Sandbox/);await user(owner);
+ await db.query('select roomlet_payment_delivery($1,70000)',[order]);const delivery=await reserve(order,'receipt',null,null,randomUUID(),'delivery');assert.equal(Number(delivery.amount_minor),70000);await settle(delivery.id,'succeeded');await user(owner);
+ assert.equal(Number((await db.query<{delivery_paid_minor:number}>('select delivery_paid_minor from orders where id=$1',[order])).rows[0].delivery_paid_minor),70000);
+ const restRefund=await reserve(order,'refund',first.id,285000);await settle(restRefund.id,'succeeded');await user(owner);await assert.rejects(reserve(order,'refund',first.id,100),/Refund exceeds/);
+ // Provider ID remains recoverable after the POST retry window; scheduling cannot starve newer work.
+ await db.exec('reset role;set role service_role');await db.query('select roomlet_payment_bind($1,$2)',[pending.id,'bound-provider']);
+ const due=(await db.query<{id:string}>('select roomlet_payment_due() id')).rows.map(r=>r.id);assert.ok(due.includes(pending.id));assert.equal((await db.query('select roomlet_payment_due()')).rows.length,0);
+ await db.query("select roomlet_payment_apply($1,'bound-provider','pending','https://yoomoney.ru/checkout/test')",[pending.id]);
+ await db.exec('reset role');assert.equal((await db.query("select id from roomlet_private.chat_notices where event_key=$1",['payment:'+pending.id+':request:buyer'])).rows.length,1);
+ await user(owner);
+ await assert.rejects(db.query('update payment_requests set amount_minor=1 where id=$1',[pending.id]),{code:'42501'});
+ await db.exec('reset role');await db.query("update profiles set role='owner' where id=$1",[admin]);await db.query("update profiles set role='customer' where id=$1",[owner]);await user(owner);await assert.rejects(reserve(fresh),{code:'42501'});assert.equal((await db.query('select id from payment_requests')).rows.length,0);
+});
