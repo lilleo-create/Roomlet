@@ -1,6 +1,6 @@
 import {PGlite} from '@electric-sql/pglite';
 import {readFile,readdir} from 'node:fs/promises';
-export async function commerceDb(){const db=new PGlite();
+export async function commerceDb(stopBefore?:string){const db=new PGlite();
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz,
@@ -25,6 +25,7 @@ export async function commerceDb(){const db=new PGlite();
     grant select,insert,update,delete on storage.objects to anon,authenticated;
   `);
   for (const file of (await readdir("supabase/migrations")).filter(name => name.endsWith(".sql")).sort()) {
+    if(file===stopBefore)break;
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   }
 return db;}

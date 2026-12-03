@@ -23,3 +23,10 @@ test('delivery, refunds, cancellation and late notices contain only relevant fac
  const team=paymentMessage({...base,event:'confirmed'},'team');assert.equal(team.heading,'Получена предоплата');assert.match(team.text,/Покупатель: Анна/);assert.equal(team.text.split('RL-00005').length,2);
  const canceled=paymentMessage({...base,event:'canceled'},'buyer');assert.equal(canceled.heading,'Платёж отменён');assert.doesNotMatch(canceled.text,/Спасибо за оплату|Остаток/);
 });
+test('a reminder presents the same amount and checkout button as the original request',()=>{
+ const reminder=paymentMessage({...base,event:'reminder'},'buyer');
+ assert.equal(reminder.heading,'Напоминание об оплате');
+ assert.equal(reminder.button,paymentMessage(base,'buyer').button);
+ assert.match(reminder.text,/Предоплата \(50%\): 2 950 ₽/);
+ assert.doesNotMatch(reminder.text,/Все детали согласовали/);
+});
