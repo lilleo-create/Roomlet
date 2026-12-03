@@ -2,7 +2,7 @@
 import {createRoomletClient} from '@/lib/supabase/server';
 import {paymentAdmin,paymentConfigured,reconcilePayment} from '@/lib/payments/service.server';
 import {flushNoticesSafely} from '@/lib/telegram/communications.server';
-import type {PaymentMessageData,PaymentNotice} from '@/lib/payments/messages';
+import type {PaymentMessageData} from '@/lib/payments/messages';
 import {revalidatePath} from 'next/cache';
 
 export type PaymentQuoteOption=PaymentMessageData&{purpose:string;request_id:string|null;state?:string;confirmation_url?:string|null};
@@ -49,16 +49,6 @@ export async function reviewTestPayment(order:string){
  const db=await session(),r=await db.rpc('roomlet_payment_review',{p_order:order});if(r.error)return {error:'Не удалось подтвердить проверку.'};refresh(order);return {ok:true};
 }
 
-export async function getPaymentQuote(order:string){
- if(!uuid(order))return {error:'Некорректный заказ.'};
- const db=await session();
- const [quote,notices]=await Promise.all([
-  db.rpc('roomlet_payment_quote',{p_order:order}),
-  db.rpc('roomlet_payment_notices',{p_order:order}),
- ]);
- return quote.error||notices.error?{error:'Не удалось получить доступные платежи. Проверьте согласованные условия и права.'}
-  :{quote:quote.data as PaymentQuote,notices:notices.data as PaymentNotice[]};
-}
 export async function preparePaymentRequest(order:string,purpose:string,stage:string,terms:number,message:string,key:string,send:boolean,expected:number,request:string|null){
  if(!uuid(order)||!uuid(key)||!['product','delivery'].includes(purpose)||!['deposit','full','balance','delivery'].includes(stage)||message.length>1000||!Number.isSafeInteger(terms)||!Number.isSafeInteger(expected)||expected<1||request!==null&&!uuid(request))return {error:'Проверьте параметры запроса.'};
  if(!paymentConfigured())return {error:'Тестовая ЮKassa ещё не подключена.'};
@@ -74,9 +64,8 @@ export async function preparePaymentRequest(order:string,purpose:string,stage:st
     if(dispatched.error)throw Error('Dispatch unavailable');
     await flushNoticesSafely();
    }
-   const deliveries=await db.rpc('roomlet_payment_notices',{p_order:order});
    refresh(order);
-   return {url:link.data as string,id:payment.id,notices:(deliveries.data??[]) as PaymentNotice[],note:r.data.request_note as string};
+   return {ok:true};
   }
   refresh(order);return {error:payment.state==='succeeded'?'Этот платёж уже получен. Обновите карточку.':'Результат уточняется. Проверьте состояние существующей операции.'};
  }catch{refresh(order);return {error:'Ответ уточняется. Проверьте состояние; новый платёж создавать не нужно.'};}
@@ -101,10 +90,7 @@ export async function remindPayment(order:string,id:string,key:string){
   const result=await paymentAdmin().rpc('roomlet_payment_remind',{p_actor:user.id,p_order:order,p_id:id,p_key:key,p_provider:payment.provider_id});
   if(result.error)return {error:'Напоминание недоступно. Проверьте платёж и права.'};
   if(result.data.state==='queued')await flushNoticesSafely();
-  const deliveries=await db.rpc('roomlet_payment_notices',{p_order:order});
-  const notices=(deliveries.data??[]) as PaymentNotice[];
-  const delivery=notices.find(notice=>notice.id===result.data.id)?.state??result.data.state as string;
-  refresh(order);return {delivery,notices};
+  refresh(order);return {delivery:result.data.state as string,id:result.data.id as string|undefined};
  }catch{refresh(order);return {error:'Не удалось подтвердить результат. Проверьте оплату и состояние напоминания.'};}
 }
 export async function createPaymentProject(key:string){

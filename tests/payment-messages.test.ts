@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {paymentMessage,paymentMoney,type PaymentMessageData} from '../src/lib/payments/messages.ts';
+import {paymentMessage,paymentMoney,paymentNoticeActions,type PaymentMessageData,type PaymentNotice} from '../src/lib/payments/messages.ts';
 import {sendTelegramPayload} from '../src/lib/telegram/communications.ts';
 const base:PaymentMessageData={event:'request',stage:'deposit',order_id:'order',number:'RL-00005',title:'Тест ЮKassa · Токийское кафе',buyer:'Анна',amount_minor:295000,total_minor:590000,remaining_minor:295000,deposit_minor:295000,late:false,is_test:true,message:'Все детали согласовали!',delivery_label:'Яндекс Курьер'};
 test('payment messages share concise amounts and escape untrusted names',()=>{
@@ -29,4 +29,14 @@ test('a reminder presents the same amount and checkout button as the original re
  assert.equal(reminder.button,paymentMessage(base,'buyer').button);
  assert.match(reminder.text,/Предоплата \(50%\): 2 950 ₽/);
  assert.doesNotMatch(reminder.text,/Все детали согласовали/);
+});
+test('fresh notice data unlocks reminders after delivery and after cooldown',()=>{
+ const initial:PaymentNotice={id:'request-notice',request_id:'payment',state:'queued',request:true,reminder:false,cooldown:false,reminder_link:null};
+ const sent:PaymentNotice={...initial,state:'sent',reminder_link:'current'};
+ const reminder:PaymentNotice={...initial,id:'reminder-notice',state:'sent',request:false,reminder:true,cooldown:true};
+ assert.equal(paymentNoticeActions([initial],'payment',true).canRemind,false);
+ assert.equal(paymentNoticeActions([sent],'payment',true).canRemind,true);
+ assert.equal(paymentNoticeActions([reminder,sent],'payment',true).canRemind,false);
+ assert.equal(paymentNoticeActions([{...reminder,cooldown:false},sent],'payment',true).canRemind,true);
+ assert.equal(paymentNoticeActions([{...sent,reminder_link:'unknown'}],'payment',true).canRemind,false);
 });

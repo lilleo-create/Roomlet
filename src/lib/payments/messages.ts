@@ -1,5 +1,13 @@
 export type PaymentMessageData={event:'request'|'reminder'|'confirmed'|'canceled';stage:'deposit'|'full'|'balance'|'delivery'|'refund';order_id:string;number:string;title:string;buyer:string;amount_minor:number;total_minor:number;remaining_minor:number;deposit_minor:number;late:boolean;is_test:boolean;message?:string;delivery_label?:string};
-export type PaymentNotice={id:string;request_id:string;state:string;request:boolean;reminder:boolean;cooldown:boolean};
+export type PaymentNotice={id:string;request_id:string;state:string;request:boolean;reminder:boolean;cooldown:boolean;reminder_link:'unknown'|'current'|'changed'|null};
+export function paymentNoticeActions(notices:PaymentNotice[],requestId:string|null|undefined,hasLink:boolean){
+ const request=notices.find(notice=>notice.request&&notice.request_id===requestId);
+ const reminder=notices.find(notice=>notice.reminder&&notice.request_id===requestId);
+ const waitingForReminder=!!reminder&&['queued','sending','uncertain'].includes(reminder.state);
+ const cooling=!!reminder?.cooldown;
+ const canRemind=hasLink&&request?.state==='sent'&&request.reminder_link==='current'&&!waitingForReminder&&!cooling;
+ return {request,reminder,waitingForReminder,cooling,canRemind};
+}
 export const paymentMoney=(minor:number)=>new Intl.NumberFormat('ru-RU',{minimumFractionDigits:minor%100?2:0,maximumFractionDigits:2}).format(minor/100).replace(/\u00a0|\u202f/g,' ')+' ₽';
 export const paymentTitle=(title:string)=>title.replace(/^Тест ЮKassa\s*[·—-]\s*/i,'').trim();
 const escape=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');

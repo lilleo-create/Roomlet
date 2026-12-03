@@ -148,10 +148,8 @@ alter table roomlet_private.chat_notices
   add column reminder_key uuid, add column reminder_claimed_at timestamptz, add column payment_link text;
 create index payment_reminders_recent on roomlet_private.chat_notices(payment_request_id,created_at desc)
 where reminder_key is not null;
-update roomlet_private.chat_notices n set payment_link=r.confirmation_url
-from public.payment_requests r
-where n.payment_request_id=r.id and n.event_key='payment:'||r.id||':request:buyer'
-  and n.state in ('sending','sent') and r.state='pending' and r.provider_id is not null;
+-- Older delivery receipts did not record the URL. Keep it unknown even when
+-- that payment still has a current link. New notices record it at dispatch.
 
 create function roomlet_private.current_payment_link(r public.payment_requests) returns boolean
 language sql volatile set search_path='' as $$
@@ -189,6 +187,7 @@ begin
   select * into n from roomlet_private.chat_notices
   where event_key='payment:'||p_id||':request:buyer' and state='sent' and recipient_id=p_actor;
   if not found then return jsonb_build_object('state','request_not_sent');end if;
+  if n.payment_link is null then return jsonb_build_object('state','original_link_unknown');end if;
   if n.payment_link is distinct from r.confirmation_url then return jsonb_build_object('state','link_changed');end if;
 
   if exists(select from roomlet_private.chat_notices where payment_request_id=p_id
@@ -247,19 +246,22 @@ language plpgsql security definer set search_path='' as $$
 begin
   perform roomlet_private.payment_owner(p_order);
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id',id,'request_id',payment_request_id,'state',state,
-      'request',event_key like '%:request:buyer','reminder',reminder_key is not null,
-      'cooldown',reminder_key is not null and greatest(created_at,reminder_claimed_at)>clock_timestamp()-interval '1 hour')
-      order by created_at desc,id)
-    from roomlet_private.chat_notices
-    where order_id=p_order and recipient_id=auth.uid() and payment_request_id is not null
+    select jsonb_agg(jsonb_build_object('id',n.id,'request_id',n.payment_request_id,'state',n.state,
+      'request',n.event_key like '%:request:buyer','reminder',n.reminder_key is not null,
+      'cooldown',n.reminder_key is not null and greatest(n.created_at,n.reminder_claimed_at)>clock_timestamp()-interval '1 hour',
+      'reminder_link',case when n.event_key='payment:'||r.id||':request:buyer' and n.state='sent' then
+        case when n.payment_link is null then 'unknown'
+          when n.payment_link=r.confirmation_url then 'current' else 'changed' end end)
+      order by n.created_at desc,n.id)
+    from roomlet_private.chat_notices n join public.payment_requests r on r.id=n.payment_request_id
+    where n.order_id=p_order and n.recipient_id=auth.uid()
   ),'[]');
 end $$;
 
 -- Claim still delegates to Stage C routing and its Telegram identity checks.
 create or replace function roomlet_private.claim_notice() returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare result jsonb; n roomlet_private.chat_notices; r public.payment_requests; proposal jsonb; i int;
+declare result jsonb; n roomlet_private.chat_notices; r public.payment_requests; proposal jsonb; i int; payable boolean;
 begin
   for i in 1..20 loop
     result:=roomlet_private.claim_notice_before_payment_ux();
@@ -267,12 +269,20 @@ begin
     select * into n from roomlet_private.chat_notices where id=(result->>'id')::uuid;
     if n.payment_payload is not null then
       select * into r from public.payment_requests where id=n.payment_request_id;
-      if n.payment_payload->>'event' in ('request','reminder') and (
-        not coalesce(roomlet_private.current_payment_link(r),false) or
-        n.reminder_key is not null and n.payment_link is distinct from r.confirmation_url
-      ) then
-        update roomlet_private.chat_notices set state='superseded' where id=n.id;
-        continue;
+      payable:=n.payment_payload->>'event' in ('request','reminder');
+      if payable then
+        -- Telegram identity alone does not grant access to an owner-only payment.
+        perform p.id from public.orders o join public.profiles p on p.id=o.customer_id
+        join auth.users u on u.id=p.id
+        where o.id=r.order_id and o.id=n.order_id and p.id=n.recipient_id and p.role='owner'
+          and (u.banned_until is null or u.banned_until<now())
+        for share of o,p;
+        if not found or not coalesce(roomlet_private.current_payment_link(r),false) or
+          n.reminder_key is not null and n.payment_link is distinct from r.confirmation_url
+        then
+          update roomlet_private.chat_notices set state='superseded' where id=n.id;
+          continue;
+        end if;
       end if;
       if n.reminder_key is not null then
         update roomlet_private.chat_notices set reminder_claimed_at=clock_timestamp() where id=n.id;
@@ -281,7 +291,7 @@ begin
       end if;
       return result||jsonb_build_object('payment_payload',n.payment_payload,
         'payment_audience',case when n.recipient_id is null then 'team' else 'buyer' end,
-        'payment_url',case when r.state='pending' then r.confirmation_url else null end);
+        'payment_url',case when payable then r.confirmation_url end);
     end if;
 
     if n.event_key like 'terms-offer:%' then
