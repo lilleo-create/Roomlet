@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import {PageHeading} from '@/components/ui';
-import {canUseGuide, guideConfig, guideIds} from '@/features/studio/guides/model';
+import {canUseGuide, guideConfig, guideHelpHref, guideIds} from '@/features/studio/guides/model';
 import {paymentConfigured} from '@/lib/payments/service.server';
-import {canAccess} from '@/features/studio/permissions';
 import {requireStaff} from '@/features/studio/session';
 import {StudioShell} from '@/features/studio/Shell';
 
@@ -12,12 +11,11 @@ export default async function StudioHelpPage() {
   return <StudioShell active="more">
     <PageHeading title="Помощь" description="Найдите короткую инструкцию или откройте подсказку в нужном разделе."/>
     <div className="sg-help">
-      {guideIds.filter(id => canUseGuide(id,role,permissions)).filter(id =>
-        (id !== 'payment' && id !== 'refund' || sandboxConfigured) &&
-        (id !== 'manufacture' || canAccess(role,permissions,'calendar'))).map(id => {
+      {guideIds.filter(id => canUseGuide(id,role,permissions) &&
+        (id !== 'payment' && id !== 'refund' || sandboxConfigured)).map(id => {
         const guide = guideConfig(id);
-        const href = id === 'terms' && !canAccess(role,permissions,'orders') ? '/studio/projects' : guide.href;
-        const waitsForAction = guide.insideForm || id === 'first-order';
+        const href = guideHelpHref(id,role,permissions);
+        const waitsForAction = guide.insideForm || id === 'first-order' || id === 'messages-reply';
         const replay = href + (href.includes('?') ? '&' : '?') + 'guide=' + id;
         return <details key={id}>
           <summary>{guide.title}</summary>

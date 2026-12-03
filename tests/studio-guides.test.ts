@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {commerceDb} from './helpers/commerce-db.ts';
-import {canUseGuide, guides, visibleGuideSteps} from '../src/features/studio/guides/model.ts';
+import {canUseGuide, guideHelpHref, guideProgressWrite, guides, resolveGuideReplay, visibleGuideSteps} from '../src/features/studio/guides/model.ts';
 
 test('Studio guide steps follow the available anchors and role permissions', () => {
   const sections = new Set(['nav-today','nav-calendar','nav-orders','nav-products','nav-more']);
@@ -13,7 +13,12 @@ test('Studio guide steps follow the available anchors and role permissions', () 
   assert.deepEqual(visibleGuideSteps('welcome', anchor => sections.has(anchor)).map(step => step.anchor),
     ['nav-today','nav-calendar','nav-more']);
   assert.equal(canUseGuide('orders','maker',['calendar']), false);
-  assert.equal(canUseGuide('schedule','maker',['calendar']), true);
+  assert.equal(canUseGuide('schedule','maker',['calendar']), false);
+  assert.equal(canUseGuide('calendar','maker',['calendar']), true);
+  assert.equal(canUseGuide('manufacture','maker',['calendar']), true);
+  assert.equal(canUseGuide('manufacture','maker',['orders']), false);
+  assert.equal(guideHelpHref('manufacture','maker',['calendar']), '/studio/calendar');
+  assert.equal(guideHelpHref('manufacture','maker',['calendar','orders']), '/studio/orders');
   assert.equal(canUseGuide('terms','maker',['customers']), true);
   assert.equal(canUseGuide('handover','maker',['customers']), false);
   assert.equal(canUseGuide('refund','admin',[]), false);
@@ -24,6 +29,51 @@ test('Studio guide steps follow the available anchors and role permissions', () 
     assert.ok(guide.instructions.length >= 3 && guide.instructions.length <= 5);
     assert.ok(guide.steps.length >= 2);
   }
+});
+
+test('Overview steps leave later project conversion and conversation replies eligible', () => {
+  const available = new Set(['orders-tabs','orders-groups','projects-heading','projects-list',
+    'messages-inbox','messages-heading','messages-telegram']);
+  const steps = (id: Parameters<typeof visibleGuideSteps>[0]) => visibleGuideSteps(id, key => available.has(key));
+  assert.deepEqual(steps('orders'), []);
+  assert.deepEqual(steps('projects'), []);
+  assert.equal(steps('messages').length, 3);
+  assert.deepEqual(steps('projects-conversion'), []);
+  assert.deepEqual(steps('messages-reply'), []);
+  available.add('orders-next');
+  available.add('projects-proposal');
+  available.add('projects-convert');
+  available.add('projects-handover');
+  available.add('messages-dialogue');
+  available.add('messages-reply');
+  assert.equal(steps('orders').length, 3);
+  assert.ok(steps('projects').some(step => step.anchor === 'projects-proposal'));
+  assert.ok(steps('projects').every(step => step.anchor !== 'projects-convert'));
+  assert.deepEqual(steps('projects-conversion').map(step => step.anchor), ['projects-handover','projects-convert']);
+  assert.deepEqual(steps('messages-reply').map(step => step.anchor), ['messages-dialogue','messages-reply']);
+});
+
+test('Explicit replays use current permissions and leave no pending state when a target is missing', () => {
+  const available = new Set(['orders']);
+  const canStart = (id: Parameters<typeof canUseGuide>[0]) => available.has(id);
+  assert.deepEqual(resolveGuideReplay('refund','owner',[],canStart), {id:'refund',ready:false});
+  assert.deepEqual(resolveGuideReplay('orders','owner',[],canStart), {id:'orders',ready:true});
+  assert.equal(resolveGuideReplay('refund','admin',[],canStart), undefined);
+  assert.equal(resolveGuideReplay('orders','maker',['calendar'],canStart), undefined);
+  assert.equal(resolveGuideReplay('analytics','owner',[],canStart), undefined);
+  assert.equal(resolveGuideReplay(null,'owner',[],canStart), undefined);
+});
+
+test('Guide write is bound to the rendered account as well as current permissions', () => {
+  const oldAccount = randomUUID();
+  const newAccount = randomUUID();
+  const signedIn = {user:{id:newAccount},role:'owner',permissions:[]};
+  assert.equal(guideProgressWrite(signedIn,oldAccount,'welcome','completed'), undefined);
+  assert.deepEqual(guideProgressWrite(signedIn,newAccount,'welcome','completed'), {
+    user_id:newAccount,guide_id:'welcome',status:'completed',
+  });
+  assert.equal(guideProgressWrite({...signedIn,role:'maker'},newAccount,'refund','skipped'), undefined);
+  assert.equal(guideProgressWrite(signedIn,newAccount,'welcome','opened'), undefined);
 });
 
 test('Studio guide progress is independently upserted and private to a staff account', async t => {

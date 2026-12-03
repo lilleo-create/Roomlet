@@ -5,7 +5,7 @@ import {usePathname, useSearchParams} from 'next/navigation';
 import {Button} from '@/components/ui';
 import {Compass} from 'lucide-react';
 import {saveGuideProgress} from './actions';
-import {canUseGuide, guideConfig, guideIds, isGuideId, visibleGuideSteps, type GuideId, type GuideProgress, type GuideStatus} from './model';
+import {canUseGuide, guideConfig, guideIds, resolveGuideReplay, visibleGuideSteps, type GuideId, type GuideProgress, type GuideStatus} from './model';
 import {Spotlight, findGuideAnchor, topStudioDialog, type GuideStep} from './Spotlight';
 
 export const GuideContext = createContext<{
@@ -28,20 +28,6 @@ function rememberOffer(key: string) {
   try { sessionStorage.setItem(key, '1'); } catch { /* Storage can be blocked inside a webview. */ }
 }
 
-function sessionGuide(key: string): GuideId | undefined {
-  try {
-    const value = sessionStorage.getItem(key) ?? '';
-    if (isGuideId(value)) return value;
-  } catch { /* URL replay still works on the current page. */ }
-}
-
-function setSessionGuide(key: string, id?: GuideId) {
-  try {
-    if (id) sessionStorage.setItem(key, id);
-    else sessionStorage.removeItem(key);
-  } catch { /* URL replay still works on the current page. */ }
-}
-
 export function StudioGuides({account, role, permissions, progress: initial, navigation, children}: {
   account: string;
   role: string;
@@ -59,12 +45,11 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
   const [invitation, setInvitation] = useState<{id: GuideId; page: string}>();
   const [welcome, setWelcome] = useState(false);
   const [tour, setTour] = useState<Tour>();
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<{page: string; text: string}>();
   const [failedSave, setFailedSave] = useState<{id: GuideId; status: GuideStatus}>();
   const section = pathname === '/studio/settings' ? search.get('section') ?? '' : '';
   const page = pathname + (section ? ':' + section : '');
   const pageKey = 'roomlet-guide-offered:' + account + ':' + page;
-  const replayKey = 'roomlet-guide-requested:' + account;
 
   const allows = useCallback((id: GuideId) => canUseGuide(id, role, permissions), [role, permissions]);
   const makeTour = useCallback((id: GuideId, from?: HTMLElement): Tour | undefined => {
@@ -80,49 +65,33 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
     if (tour) return;
     const next = makeTour(id, from);
     if (!next) {
-      setMessage('Сейчас для этого гайда мало доступных действий. Откройте нужную форму или вернитесь к инструкции в «Помощи».');
+      setMessage({page,text:'Сейчас для этого гайда мало доступных действий. Откройте нужную форму или вернитесь к инструкции в «Помощи».'});
       return;
     }
     quietPage.current = page;
-    if (sessionGuide(replayKey) === id) setSessionGuide(replayKey);
-    setMessage('');
+    setMessage(undefined);
     setInvitation(undefined);
     setWelcome(false);
     setTour(next);
-  }, [makeTour, page, replayKey, tour]);
+  }, [makeTour, page, tour]);
 
   useEffect(() => {
     if (tour || welcome) return;
     let frame = 0;
-    let requested = sessionGuide(replayKey);
-    const url = new URL(window.location.href);
-    const explicit = url.searchParams.get('guide');
-    let openImmediately = false;
-    if (explicit) {
-      url.searchParams.delete('guide');
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-      if (isGuideId(explicit) && allows(explicit)) {
-        requested = explicit;
-        openImmediately = true;
-        setSessionGuide(replayKey, explicit);
-      }
-    }
-
     function sync() {
       if (quietPage.current !== page) quietPage.current = undefined;
-      if (openImmediately && requested && makeTour(requested)) {
-        start(requested);
-        return;
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('guide')) {
+        const replay = resolveGuideReplay(url.searchParams.get('guide'),role,permissions,id => Boolean(makeTour(id)));
+        url.searchParams.delete('guide');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        if (replay?.ready) {
+          start(replay.id);
+          return;
+        }
+        if (replay) setMessage({page,text:'На этой странице пока нет нужного действия. Откройте подходящую карточку или форму. Инструкция доступна в «Помощи».'});
       }
-      const requestedGuide = requested;
-      if (requestedGuide && !topStudioDialog() && !guideConfig(requestedGuide).insideForm && makeTour(requestedGuide)) {
-        setInvitation(previous => previous?.id === requestedGuide && previous.page === page ? previous : {id: requestedGuide, page});
-        return;
-      }
-      const requestPath = requestedGuide && guideConfig(requestedGuide).href.split('?')[0];
-      const waitingHere = requestPath && (pathname === requestPath || pathname.startsWith(requestPath + '/') ||
-        requestedGuide === 'terms' && pathname === '/studio/projects');
-      if (waitingHere || quietPage.current === page || wasOffered(pageKey) || initial === null || topStudioDialog()) return;
+      if (quietPage.current === page || wasOffered(pageKey) || initial === null || topStudioDialog()) return;
       if (!progress.welcome && !wasOffered('roomlet-guide-welcome:' + account) && pathname !== '/studio/help') {
         rememberOffer('roomlet-guide-welcome:' + account);
         quietPage.current = page;
@@ -144,11 +113,16 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
     if (shell.current) observer.observe(shell.current, {subtree: true, childList: true, attributes: true, attributeFilter: ['open','hidden','data-guide']});
     schedule();
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [account, allows, initial, makeTour, page, pageKey, pathname, progress, replayKey, start, tour, urlGuide, welcome]);
+  }, [account, initial, makeTour, page, pageKey, pathname, permissions, progress, role, start, tour, urlGuide, welcome]);
 
   async function persist(id: GuideId, status: GuideStatus) {
     try {
-      if (await saveGuideProgress(id, status)) return;
+      const saved = await saveGuideProgress(account, id, status);
+      if (saved === 'account-changed') {
+        setMessage({page,text:'Аккаунт изменился. Откройте Studio заново, чтобы увидеть прогресс текущего сотрудника.'});
+        return;
+      }
+      if (saved) return;
     } catch { /* The guide remains dismissed for this visit while saving can be retried. */ }
     setFailedSave({id,status});
   }
@@ -164,13 +138,12 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
     setWelcome(false);
     setInvitation(undefined);
     setProgress(previous => ({...previous, [id]: status}));
-    if (sessionGuide(replayKey) === id) setSessionGuide(replayKey);
     void persist(id, status);
   }
   function unavailable() {
     restoreFocus();
     setTour(undefined);
-    setMessage('Этот шаг больше не доступен. Гайд можно открыть снова, когда нужные действия появятся.');
+    setMessage({page,text:'Этот шаг больше не доступен. Гайд можно открыть снова, когда нужные действия появятся.'});
   }
   const visibleInvitation = invitation?.page === page ? invitation : undefined;
 
@@ -191,7 +164,7 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
         {children}
       </main>
     </div>
-    {message && <div className="sg-notice" role="status">{message}<Button variant="quiet" onClick={() => setMessage('')}>Закрыть</Button></div>}
+    {message?.page === page && <div className="sg-notice" role="status">{message.text}<Button variant="quiet" onClick={() => setMessage(undefined)}>Закрыть</Button></div>}
     {failedSave && <div className="sg-notice" role="status">Не удалось сохранить выбор в аккаунте.
       <Button variant="quiet" onClick={() => {setFailedSave(undefined); void persist(failedSave.id,failedSave.status);}}>Повторить</Button>
       <Button variant="quiet" onClick={() => setFailedSave(undefined)}>Закрыть</Button>

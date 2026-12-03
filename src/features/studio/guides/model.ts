@@ -6,6 +6,7 @@ type Guide = {
   href: string;
   permission?: Permission;
   anyPermission?: readonly Permission[];
+  allPermissions?: readonly Permission[];
   ownerOnly?: true;
   insideForm?: true;
   inlineHelp?: true;
@@ -47,7 +48,7 @@ export const guides = {
     ],
   },
   schedule: {
-    title: 'Рабочее время', href: '/studio/settings?section=schedule', permission: 'calendar', inlineHelp: true,
+    title: 'Рабочее время', href: '/studio/settings?section=schedule', permission: 'settings', inlineHelp: true,
     instructions: ['Отметьте рабочие дни.', 'Задайте общие часы или настройте каждый день отдельно.', 'Выберите запас на упаковку и другие дела.', 'Проверьте доступное время на неделю и сохраните график.'],
     steps: [
       step('schedule-days','Рабочие дни','Выберите дни, в которые можно планировать работу мастерской.'),
@@ -66,7 +67,7 @@ export const guides = {
     ],
   },
   orders: {
-    title: 'Список заказов', href: '/studio/orders', permission: 'orders',
+    title: 'Список заказов', href: '/studio/orders', permission: 'orders', requiredAnchor: 'orders-next',
     instructions: ['Начните с активных заказов или откройте завершённые.', 'Посмотрите группу «Требуют внимания», если она есть.', 'Прочитайте следующий шаг и откройте нужный заказ.'],
     steps: [
       step('orders-tabs','Списки заказов','Переключайтесь между активными и завершёнными заказами.'),
@@ -75,7 +76,7 @@ export const guides = {
     ],
   },
   'first-order': {
-    title: 'Первый заказ', href: '/studio/orders', permission: 'orders', requiredAnchor: 'first-order-summary',
+    title: 'Первый заказ', href: '/studio/orders', permission: 'orders', requiredAnchor: 'first-order-summary', inlineHelp: true,
     instructions: ['Откройте заказ и проверьте изделие и текущее состояние.', 'Откройте переписку, если она доступна, и согласуйте детали.', 'Следуйте подсказке о следующем действии. Условия оплаты зависят от заказа.', 'Сверьте изготовление и способ получения в карточке. Отмечайте этапы после выполнения.'],
     steps: [
       step('first-order-summary','Карточка заказа','Здесь видны изделие, способ оформления и сумма заказа.'),
@@ -88,13 +89,20 @@ export const guides = {
     ],
   },
   projects: {
-    title: 'Индивидуальные проекты', href: '/studio/projects', permission: 'customers',
-    instructions: ['Откройте поступившее обращение.', 'Когда можно подготовить предложение, внесите цену, срок и условия, затем сохраните версию.', 'Проверьте результат согласования. Когда доступно создание заказа, проверьте способ получения и создайте связанный заказ.'],
+    title: 'Индивидуальные проекты', href: '/studio/projects', permission: 'customers', requiredAnchor: 'projects-proposal',
+    instructions: ['Откройте поступившее обращение.', 'Когда можно подготовить предложение, внесите цену, срок и условия, затем сохраните версию.', 'Проверьте результат согласования в карточке проекта.'],
     steps: [
       step('projects-heading','Обращения','В этом разделе появляются заявки на индивидуальные изделия.'),
       step('projects-list','Работа над проектом','Здесь можно найти проект, увидеть его состояние и открыть детали.'),
       step('projects-proposal','Предложение','Уточните детали. Затем подготовьте цену, дату готовности и условия оплаты для согласования с покупателем.'),
-      step('projects-convert','Связанный заказ','Когда условия приняты, можно создать заказ с согласованными деталями. Переписка сохранится.'),
+    ],
+  },
+  'projects-conversion': {
+    title: 'Заказ из согласованного проекта', href: '/studio/projects', allPermissions: ['customers','orders'], inlineHelp: true, requiredAnchor: 'projects-convert',
+    instructions: ['Откройте проект с принятыми условиями, где доступно создание заказа.', 'Проверьте согласованный способ получения. Для курьера укажите адрес.', 'Создайте связанный заказ и откройте его карточку. Переписка сохранится.'],
+    steps: [
+      step('projects-handover','Способ получения','Укажите способ, который подтвердил покупатель. Если выбран курьер, внесите адрес доставки.'),
+      step('projects-convert','Связанный заказ','Создаётся заказ по согласованному предложению. Переписка останется в том же обсуждении.'),
     ],
   },
   terms: {
@@ -117,8 +125,8 @@ export const guides = {
     ],
   },
   manufacture: {
-    title: 'План изготовления', href: '/studio/orders', permission: 'orders', insideForm: true,
-    instructions: ['Откройте доступный план изготовления в заказе.', 'Распределите нужное количество часов по рабочим дням.', 'Проверьте итоговое время и сохраните план.', 'При необходимости откройте существующий план и перенесите часы на свободные дни.'],
+    title: 'План изготовления', href: '/studio/orders', permission: 'calendar', insideForm: true, requiredAnchor: 'manufacture-hours',
+    instructions: ['Откройте доступный план изготовления из карточки заказа или существующей работы в календаре.', 'Распределите нужное количество часов по рабочим дням.', 'Проверьте итоговое время и сохраните план.', 'При необходимости откройте существующий план и перенесите часы на свободные дни.'],
     steps: [
       step('manufacture-hours','Часы по дням','Распределите время ползунками по свободным дням. Изменение одного дня сохраняет выбранные часы остальных дней.'),
       step('manufacture-save','Сохранение','После сохранения часы появятся в календаре.'),
@@ -132,7 +140,13 @@ export const guides = {
       step('messages-inbox','Список переписок','Здесь появляются обсуждения заказов и проектов. Откройте нужное, чтобы увидеть историю.'),
       step('messages-heading','Нужен ответ','В списке есть отдельный фильтр переписок, ожидающих ответа.'),
       step('messages-telegram','Статус Telegram','Здесь видно, подключена ли переписка к Telegram.'),
-      step('messages-dialogue','История','Сверьте сообщения в обсуждении этого заказа или проекта.'),
+    ],
+  },
+  'messages-reply': {
+    title: 'Ответ покупателю', href: '/studio/messages', permission: 'customers', inlineHelp: true, requiredAnchor: 'messages-reply',
+    instructions: ['Выберите переписку, где доступен ответ покупателю.', 'Сверьте заказ или проект, к которому относится обсуждение.', 'Напишите ответ в Studio и проверьте статус доставки. В теме Telegram используйте «Ответить» на сообщении покупателя.'],
+    steps: [
+      step('messages-dialogue','Обсуждение','Проверьте, к какому заказу или проекту относится переписка. История видна под заголовком.'),
       step('messages-reply','Ответ покупателю','Текст ответа сохраняется в Studio. После подтверждения доставки копия появится в рабочей теме.'),
     ],
   },
@@ -187,11 +201,34 @@ export function canUseGuide(id: GuideId, role: string, permissions: readonly str
   if (!['owner','admin','maker'].includes(role)) return false;
   if (guide.ownerOnly) return role === 'owner';
   if (guide.anyPermission) return guide.anyPermission.some(permission => canAccess(role, permissions, permission));
+  if (guide.allPermissions) return guide.allPermissions.every(permission => canAccess(role, permissions, permission));
   return !guide.permission || canAccess(role, permissions, guide.permission);
 }
 
 export function guideConfig(id: GuideId): Guide {
   return guides[id];
+}
+
+export function guideHelpHref(id: GuideId, role: string, permissions: readonly string[]) {
+  if (!canAccess(role,permissions,'orders')) {
+    if (id === 'terms') return '/studio/projects';
+    if (id === 'manufacture') return '/studio/calendar';
+  }
+  return guideConfig(id).href;
+}
+
+export function resolveGuideReplay(id: string | null, role: string, permissions: readonly string[], available: (id: GuideId) => boolean) {
+  if (!id || !isGuideId(id) || !canUseGuide(id,role,permissions)) return;
+  return {id,ready:available(id)};
+}
+
+export function guideProgressWrite(
+  account: {user:{id:string};role:string;permissions:readonly string[]},
+  expectedAccount: string, id: string, status: string,
+) {
+  if (account.user.id !== expectedAccount || !isGuideId(id) || !canUseGuide(id,account.role,account.permissions)) return;
+  if (status !== 'completed' && status !== 'skipped') return;
+  return {user_id:account.user.id,guide_id:id,status};
 }
 
 export function visibleGuideSteps(id: GuideId, exists: (anchor: string) => boolean) {

@@ -3,6 +3,7 @@ import {orderNumber} from '@/lib/public-number';
 import {OrderProduction} from '@/features/production/OrderProduction';
 import Link from 'next/link';
 import {OrderActionDialog,OrderPlanButton} from '@/features/orders/OrderActionDialog';
+import {GuideHelpButton} from '@/features/studio/guides/GuideHelpButton';
 import {StudioShell} from '@/features/studio/Shell';
 import {requirePermission} from '@/features/studio/session';
 import {isManager,canAccess} from '@/features/studio/permissions';
@@ -34,7 +35,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
   canConfirm?<OrderActionDialog label={next.text} title={next.text}>{controls('primary')}</OrderActionDialog>:undefined;
  return <StudioShell active="orders"><div className="order-workspace"><div className="order-header-line">
   <Link href="/studio/orders" className="store-back">← Все заказы</Link>{!order.payment_sandbox&&<OrderActionDialog secondary label="Другие действия с заказом" title="Действия с заказом">{controls('secondary')}</OrderActionDialog>}
- </div><p className="order-hint">Заказ {orderNumber(order.number)}</p>
+ </div><p className="order-hint">Заказ {orderNumber(order.number)}</p><GuideHelpButton guide="first-order"/>
  <OrderView {...data} studio financial={manager} actions={primary} proposal={proposal}
   paymentControls={<PaymentSection order={order} studio/>}
   chatHref={canAccess(staff.role,staff.permissions,'customers')?'/studio/messages?order='+id:undefined}
