@@ -1,6 +1,7 @@
 "use client";
 import {useState} from 'react';
 import {Input,Select} from '@/components/ui';
+import {GuideHelpButton} from './guides/GuideHelpButton';
 import {RangeField} from '@/components/RangeField';
 import {weekdays} from '@/features/booking/calendar';
 import {capacity,type Schedule} from './settings-model';
@@ -13,12 +14,13 @@ export function ScheduleFields({value,onChange}:{value:Schedule;onChange:(value:
   const minutes=value.days.find(d=>d.minutes>0)?.minutes??value.days[0].preferred_minutes;
   const zones=Array.from(new Set([value.timezone,'Europe/Moscow','UTC',...Intl.supportedValuesOf('timeZone')]));
   return <>
-    <fieldset className="ws-fieldset"><legend>Рабочие дни</legend><div className="ws-days">{value.days.map(d=><button key={d.weekday} type="button" aria-label={weekdays[d.weekday-1]} aria-pressed={d.minutes>0} onClick={()=>onChange({...value,days:value.days.map(x=>x.weekday===d.weekday?{...x,minutes:x.minutes?0:x.preferred_minutes}:x)})}>{weekdays[d.weekday-1]}</button>)}</div></fieldset>
-    {individual?<div className="ws-day-hours">{value.days.filter(d=>d.minutes>0).map(d=><RangeField key={d.weekday} label={weekdays[d.weekday-1]} value={d.minutes} min={15} max={1440} step={15} displayValue={hoursText(d.minutes)} onChange={n=>onChange(setWorkingHours(value,n,d.weekday))}/>)}{!value.days.some(d=>d.minutes)&&<p className="ws-note">Выберите хотя бы один рабочий день.</p>}</div>:<RangeField label="Часов в день" value={minutes} min={15} max={1440} step={15} displayValue={hoursText(minutes)} disabled={!value.days.some(d=>d.minutes)} onChange={n=>onChange(setWorkingHours(value,n))}/>}
+    <GuideHelpButton guide="schedule"/>
+    <fieldset className="ws-fieldset" data-guide="schedule-days"><legend>Рабочие дни</legend><div className="ws-days">{value.days.map(d=><button key={d.weekday} type="button" aria-label={weekdays[d.weekday-1]} aria-pressed={d.minutes>0} onClick={()=>onChange({...value,days:value.days.map(x=>x.weekday===d.weekday?{...x,minutes:x.minutes?0:x.preferred_minutes}:x)})}>{weekdays[d.weekday-1]}</button>)}</div></fieldset>
+    <div data-guide="schedule-hours">{individual?<div className="ws-day-hours">{value.days.filter(d=>d.minutes>0).map(d=><RangeField key={d.weekday} label={weekdays[d.weekday-1]} value={d.minutes} min={15} max={1440} step={15} displayValue={hoursText(d.minutes)} onChange={n=>onChange(setWorkingHours(value,n,d.weekday))}/>)}{!value.days.some(d=>d.minutes)&&<p className="ws-note">Выберите хотя бы один рабочий день.</p>}</div>:<RangeField label="Часов в день" value={minutes} min={15} max={1440} step={15} displayValue={hoursText(minutes)} disabled={!value.days.some(d=>d.minutes)} onChange={n=>onChange(setWorkingHours(value,n))}/>}</div>
     <p className="ws-note">По этим часам Roomlet распределяет изготовление заказов. Время начала работы выбирать не нужно.</p>
     <button className="ws-disclosure-button" type="button" aria-expanded={individual} onClick={()=>setIndividual(!individual)}>{individual?'Свернуть отдельные дни':'Настроить каждый день отдельно'}<span aria-hidden>{individual?'−':'+'}</span></button>
     {!individual&&hasIndividualHours(value)&&<p className="ws-note">В днях сохранено разное количество часов. Общий ползунок изменит только рабочие дни.</p>}
-    <Select label="Запас времени в рабочий день" hint="На общение, упаковку и непредвиденные дела." value={customBuffer?'custom':String(value.buffer)} onChange={e=>{setCustomBuffer(e.target.value==='custom');if(e.target.value!=='custom')onChange({...value,buffer:Number(e.target.value)});}}>{[0,30,60,90,120].map(m=><option key={m} value={m}>{m===0?'Без запаса':m+' минут'}</option>)}<option value="custom">Другое значение</option></Select>
+    <Select data-guide="schedule-buffer" label="Запас времени в рабочий день" hint="На общение, упаковку и непредвиденные дела." value={customBuffer?'custom':String(value.buffer)} onChange={e=>{setCustomBuffer(e.target.value==='custom');if(e.target.value!=='custom')onChange({...value,buffer:Number(e.target.value)});}}>{[0,30,60,90,120].map(m=><option key={m} value={m}>{m===0?'Без запаса':m+' минут'}</option>)}<option value="custom">Другое значение</option></Select>
     {customBuffer&&<Input label="Запас, минут" type="number" required min={0} max={1440} step={1} value={Number.isFinite(value.buffer)?value.buffer:''} onChange={e=>onChange({...value,buffer:e.target.value===''?NaN:Number(e.target.value)})}/>}
     <div className="ws-week-summary"><span>Для заказов в неделю</span><strong>{hoursText(summary.capacity)}</strong><small>Из {hoursText(summary.work)} рабочего времени · запас {hoursText(summary.reserve)}</small></div>
     <details className="ws-disclosure"><summary>Расширенные настройки</summary><div className="ws-form-fields">

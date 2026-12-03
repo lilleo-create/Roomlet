@@ -1,4 +1,5 @@
 "use client";
+import {GuideHelpButton} from "@/features/studio/guides/GuideHelpButton";
 
 import { Photo as ProductPhoto } from "@/components/Photo";
 import Link from "next/link";
@@ -100,9 +101,10 @@ export function ProductEditor({item, categories, notice, finances=false, showcas
     {item.is_demo && <p className="rs-demo">Демонстрационное изделие</p>}
     {notice && <p role="status" className="inventory-note">{notice}</p>}
     <form onSubmit={save}>
+      <GuideHelpButton guide="products"/>
       <fieldset disabled={Boolean(progress)} className="inventory-fields">
         <input type="hidden" name="expected_updated_at" value={item.updated_at || ""}/>
-        <section><h2>Карточка изделия</h2>
+        <section><h2 data-guide="product-description">Карточка изделия</h2>
           <Input label="Название" name="title" defaultValue={item.title} maxLength={200} required/>
           <Textarea label="Описание" name="description" defaultValue={item.description} rows={4} maxLength={10000}/>
           <div className="inventory-category"><Select name="category_id" label="Категория" value={categoryId} onChange={e=>setCategoryId(e.target.value)} required={status==="published"}>
@@ -111,7 +113,7 @@ export function ProductEditor({item, categories, notice, finances=false, showcas
           <details className="inventory-advanced"><summary>Размеры и материалы</summary><div className="inventory-pair"><Input name="dimensions" label="Размеры" placeholder="Высота × ширина × глубина, см" maxLength={1000} defaultValue={item.dimensions}/>
             <Input name="materials" label="Материалы" maxLength={1000} defaultValue={item.materials}/></div></details>
         </section>
-        <section><h2>Фотографии</h2><p>Первая фотография станет обложкой. До 12 снимков, каждый до 24 МБ.</p>
+        <section><h2 data-guide="product-photos">Фотографии</h2><p>Первая фотография станет обложкой. До 12 снимков, каждый до 24 МБ.</p>
           <div className="inventory-gallery">{photos.map((photo,index)=><div key={photo.key} className="inventory-photo">
             <div className="inventory-photo-preview"><ProductPhoto photo={{src:photo.url, alt:photo.alt || "Фотография "+(index+1)}} sizes="(max-width: 480px) 100vw, 240px" /></div>
             <div className="inventory-photo-tools"><span>{index===0?"Обложка":"Фото "+(index+1)}</span>
@@ -121,7 +123,7 @@ export function ProductEditor({item, categories, notice, finances=false, showcas
           </div>)}</div>
           {photos.length<imageLimit && <label className="inventory-upload"><Camera size={20}/> Добавить фотографии<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={e=>{pickFiles(Array.from(e.target.files || []));e.target.value="";}}/></label>}
         </section>
-        <section><h2>Цена и производство</h2>
+        <section><h2 data-guide="product-price">Цена и производство</h2>
           <div className="inventory-pair"><Input label="Цена" name="price" inputMode="decimal" required defaultValue={formatMinor(item.price_minor,item.currency)}/>
             <Input label="Валюта" name="currency" required maxLength={3} minLength={3} placeholder="RUB" defaultValue={item.currency}/></div>
           <details className="inventory-advanced"><summary>Затраты и время изготовления</summary><div className="inventory-pair">{finances?<Input label="Себестоимость в той же валюте" name="cost" inputMode="decimal" required defaultValue={formatMinor(item.cost_minor,item.currency)}/>:<input type="hidden" name="cost" value="0"/>}
@@ -134,7 +136,7 @@ export function ProductEditor({item, categories, notice, finances=false, showcas
           {item.is_demo && <Select label="Доступность для витрины" name="catalog_stage" defaultValue={item.catalog_stage ?? "active"}>
             <option value="active">По наличию и условиям заказа</option><option value="upcoming">Предстоящий выпуск</option><option value="sold">Продано</option>
           </Select>}
-          <Select label="Статус изделия" name="status" value={status} onChange={e=>setStatus(e.target.value as InventoryItem["status"])}>
+          <Select data-guide="product-publish" label="Статус изделия" name="status" value={status} onChange={e=>setStatus(e.target.value as InventoryItem["status"])}>
             {Object.entries(statusLabels).map(([value,label])=><option value={value} key={value}>{label}</option>)}</Select>
           <p>В магазине видны опубликованные изделия. Чтобы снять изделие с публикации, сохраните его как черновик или перенесите в архив.</p>
           <Button type="submit">{progress || "Сохранить изделие"}</Button>
