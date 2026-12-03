@@ -19,7 +19,7 @@ export default async function NotificationSettings({ searchParams }: {
 
   return <section className="store-page store-narrow profile-subpage">
     <Link href="/profile" className="store-back"><ArrowLeft size={16} aria-hidden /> Мой профиль</Link>
-    <PageHeading title="Уведомления" description="Выберите, какие письма о мастерской и заказах вы хотите получать." />
+    <PageHeading title="Уведомления" description="Письма о заказах и новости пока не отправляются. Здесь можно заранее сохранить свои предпочтения." />
     {error ? <p role="status">Настройки писем временно недоступны. Попробуйте открыть страницу позже.</p> :
       <form action={saveNotifications} className="store-form notification-form">
         <label><span><strong>Мои заказы</strong><small>Изменения статуса и готовность изделия.</small></span>
