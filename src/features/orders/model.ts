@@ -15,7 +15,7 @@ export type Payment={id:string;kind:string;purpose:string;amount_minor:number;cr
 export type OrderEvent={id:number;kind:string;created_at:string;internal:boolean;payload:Record<string,unknown>};
 export type CheckoutSettings={released:boolean;enabled:boolean;test_allowed:boolean;courier:boolean;pickup:boolean;zone:string;timezone:string};
 export type BuyerContact={name:string;phone:string;email:string;telegram:boolean};
-export const money=(value:number,currency:string)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency}).format(value/100);
+export const money=(value:number,currency:string)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency,minimumFractionDigits:value%100?2:0,maximumFractionDigits:2}).format(value/100);
 export function minor(value:string){const normalized=value.trim().replace(',','.');if(!/^\d{1,10}(\.\d{1,2})?$/.test(normalized))return null;const [whole,fraction='']=normalized.split('.');const n=Number(whole)*100+Number(fraction.padEnd(2,'0'));return n>0&&Number.isSafeInteger(n)?n:null;}
 export const eventLabels:Record<string,string>={requested:'Заказ отправлен',manual_created:'Заказ добавлен мастером',confirm:'Условия подтверждены',payment:'Платёж записан',assign:'Изменён ответственный',start:'Изготовление начато',ready:'Заказ готов',complete:'Получение подтверждено',cancel:'Заказ отменён',note:'Заметка мастерской',reservation_expired:'Срок резерва истёк',payment_test_created:'Создан заказ для тестовой оплаты',payment_requested:'Создан запрос в ЮKassa',online_payment:'ЮKassa подтвердила оплату',online_refund:'ЮKassa подтвердила возврат',delivery_price_agreed:'Согласована стоимость доставки',payment_test_reviewed:'Проверены тестовые условия после истечения резерва'};
 

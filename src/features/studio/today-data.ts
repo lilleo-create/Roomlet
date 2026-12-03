@@ -27,7 +27,7 @@ export async function todayOverview(){
   }
  }
  if(canAccess(role,permissions,'customers')){
-  const projects=await supabase.from('custom_requests').select('status').is('order_id',null).in('status',['new','accepted']);
+  const projects=await supabase.from('custom_requests').select('status').eq('payment_sandbox',false).is('order_id',null).in('status',['new','accepted']);
   if(projects.error)throw Error('Не удалось проверить индивидуальные проекты.');
   for(const [status,label] of [['new','Новые идеи покупателей'],['accepted','Согласованные проекты']]){const count=projects.data.filter(r=>r.status===status).length;if(count)attention.push({label,count,href:'/studio/projects'});}
  }

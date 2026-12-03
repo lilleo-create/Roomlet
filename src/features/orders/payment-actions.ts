@@ -45,3 +45,29 @@ export async function reviewTestPayment(order:string){
  if(!uuid(order))return {error:'Некорректный заказ.'};
  const db=await session(),r=await db.rpc('roomlet_payment_review',{p_order:order});if(r.error)return {error:'Не удалось подтвердить проверку.'};refresh(order);return {ok:true};
 }
+
+export async function getPaymentQuote(order:string){
+ if(!uuid(order))return {error:'Некорректный заказ.'};
+ const db=await session(),r=await db.rpc('roomlet_payment_quote',{p_order:order});
+ return r.error?{error:'Не удалось получить доступные платежи. Проверьте согласованные условия и права.'}:{quote:r.data};
+}
+export async function preparePaymentRequest(order:string,purpose:string,stage:string,terms:number,message:string,key:string,send:boolean,expected:number,request:string|null){
+ if(!uuid(order)||!uuid(key)||!['product','delivery'].includes(purpose)||!['deposit','full','balance','delivery'].includes(stage)||message.length>1000||!Number.isSafeInteger(terms)||!Number.isSafeInteger(expected)||expected<1||request!==null&&!uuid(request))return {error:'Проверьте параметры запроса.'};
+ if(!paymentConfigured())return {error:'Тестовая ЮKassa ещё не подключена.'};
+ const db=await session(),r=await db.rpc('roomlet_payment_prepare',{p_order:order,p_purpose:purpose,p_stage:stage,p_terms:terms,p_message:message,p_key:key,p_send:send,p_expected:expected,p_request:request});
+ if(r.error)return {error:'Условия или доступные платежи изменились. Закройте окно и откройте запрос заново.'};
+ try{
+  const payment=await reconcilePayment(r.data.id);
+  if(payment.state==='pending'&&payment.confirmation_url){
+   if(send){const dispatched=await db.rpc('roomlet_payment_dispatch',{p_id:payment.id});if(dispatched.error)throw Error('Dispatch unavailable');await flushTelegramSafely();}
+   const notices=send?await db.rpc('roomlet_payment_notices',{p_order:order}):null;
+   const delivery=notices?.data?.find((n:{request_id:string;request:boolean;state:string})=>n.request_id===payment.id&&n.request)?.state;
+   refresh(order);return {url:payment.confirmation_url,id:payment.id,delivery,note:r.data.request_note as string};
+  }
+  refresh(order);return {error:payment.state==='succeeded'?'Этот платёж уже получен. Обновите карточку.':'Результат уточняется. Проверьте состояние существующей операции.'};
+ }catch{refresh(order);return {error:'Ответ уточняется. Проверьте состояние; новый платёж создавать не нужно.'};}
+}
+export async function createPaymentProject(key:string){
+ if(!uuid(key))return {error:'Обновите страницу.'};const db=await session(),r=await db.rpc('roomlet_payment_project_fixture',{p_key:key});
+ if(r.error)return {error:'Тестовый проект доступен только владельцу.'};revalidatePath('/studio/projects');revalidatePath('/profile/projects');return {id:r.data as string};
+}

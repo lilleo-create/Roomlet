@@ -27,7 +27,7 @@ export type SendResult={status:'sent'|'failed'|'uncertain';messageId:number|null
 export async function sendTelegramText(token:string,chatId:number,text:string,fetcher:typeof fetch=fetch):Promise<SendResult>{
  return sendTelegramPayload(token,{chat_id:chatId,text},fetcher);
 }
-export type TelegramPayload={chat_id:number;text:string;thread_id?:number|null;attachment?:Attachment|null;reply_markup?:unknown};
+export type TelegramPayload={chat_id:number;text:string;thread_id?:number|null;attachment?:Attachment|null;reply_markup?:unknown;parse_mode?:'HTML'};
 export type ChatDelivery=TelegramPayload&{show_context?:boolean;context_title?:string;conversation_id:string};
 // Context is navigation, never a prefix or caption in the master's message.
 export function chatDeliveryPayload(p:ChatDelivery):TelegramPayload{
@@ -37,7 +37,7 @@ export async function sendTelegramPayload(token:string,p:TelegramPayload,fetcher
   // Never allow a group destination without a concrete non-General topic.
   if(p.chat_id<0&&(!Number.isSafeInteger(p.thread_id)||p.thread_id!<=1))return {status:'failed',messageId:null};
   const kind=p.attachment?.kind;const method=kind?'send'+kind[0].toUpperCase()+kind.slice(1):'sendMessage';
-  const body={chat_id:p.chat_id,...(p.thread_id?{message_thread_id:p.thread_id}:{}),...(kind?{[kind]:p.attachment!.file_id,...(p.text?{caption:p.text.slice(0,1024)}:{})}:{text:p.text}),...(p.reply_markup?{reply_markup:p.reply_markup}:{}),link_preview_options:{is_disabled:true}};
+  const body={chat_id:p.chat_id,...(p.thread_id?{message_thread_id:p.thread_id}:{}),...(kind?{[kind]:p.attachment!.file_id,...(p.text?{caption:p.text.slice(0,1024)}:{})}:{text:p.text}),...(p.reply_markup?{reply_markup:p.reply_markup}:{}),...(p.parse_mode?{parse_mode:p.parse_mode}:{}),link_preview_options:{is_disabled:true}};
   try{
     const r=await fetcher(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000),cache:'no-store'});
     const data=await r.json();

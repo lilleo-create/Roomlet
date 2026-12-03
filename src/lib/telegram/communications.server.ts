@@ -4,6 +4,7 @@ import {chatDeliveryPayload,sendTelegramPayload,sendWithTopicRecovery,topicError
 import {ensureInquiryIdentity} from './inquiry.server';
 import {telegramFetch} from './telemetry';
 import type {TelegramPayload} from './communications';
+import {paymentMessage,type PaymentMessageData} from '@/lib/payments/messages';
 type Delivery=TelegramPayload&{needs_context?:boolean;show_context?:boolean;context_title?:string;conversation_id:string};
 
 export async function deliverChatMessage(id:string,prepared?:Delivery){
@@ -61,7 +62,15 @@ export async function flushTelegram(){
   for(const id of pending.data??[])await deliverChatMessage(id);
   for(let i=0;i<20;i++){
     const r=await db.rpc('roomlet_claim_notice');if(r.error)throw Error('Не удалось проверить уведомления.');if(!r.data)break;
-    const sent=await sendTelegramPayload(token,r.data,telegramFetch);
+    let payload:TelegramPayload=r.data;
+    if(r.data.payment_payload){
+      const data=r.data.payment_payload as PaymentMessageData,audience=r.data.payment_audience==='team'?'team':'buyer';
+      const message=paymentMessage(data,audience);
+      const origin=process.env.ROOMLET_SITE_URL;
+      const url=audience==='team'&&origin?origin+'/studio/orders/'+data.order_id:data.event==='request'?r.data.payment_url:null;
+      payload={...r.data,text:message.html,parse_mode:'HTML',reply_markup:message.button&&url?{inline_keyboard:[[{text:message.button,url}]]}:undefined};
+    }
+    const sent=await sendTelegramPayload(token,payload,telegramFetch);
     const saved=await db.rpc('roomlet_finish_notice',{p_id:r.data.id,p_status:sent.status});if(saved.error)throw Error('Не удалось сохранить статус уведомления.');
   }
 }

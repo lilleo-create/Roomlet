@@ -1,5 +1,5 @@
 export type Proposal={id:string;version:number;price_minor:number;currency:string;ready_date:string;planned_minutes:number;note:string;sketch_urls:string[];accepted_at:string|null};
-export type ProjectRequest={id:string;number:number;brief:string;status:string;budget_minor:number|null;desired_date:string|null;reference_urls:string[];contact:{name?:string;phone?:string;email?:string};accepted_version:number|null;order_id:string|null;custom_proposals:Proposal[]};
+export type ProjectRequest={payment_sandbox?:boolean;id:string;number:number;brief:string;status:string;budget_minor:number|null;desired_date:string|null;reference_urls:string[];contact:{name?:string;phone?:string;email?:string};accepted_version:number|null;order_id:string|null;custom_proposals:Proposal[]};
 export const requestStatuses:Record<string,string>={new:'Новая заявка',review:'Ожидает согласования',accepted:'Условия согласованы',declined:'Заявка отклонена',cancelled:'Заявка отменена'};
 export function projectError(message:string){
  if(/Proposal changed/.test(message))return 'Предложение изменилось. Обновите страницу и прочитайте новую версию.';

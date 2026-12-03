@@ -12,3 +12,16 @@
 
 .order-customer>.message-avatar{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--disabled-bg);font-size:18px}.order-state-card>.store-primary-link{display:block;text-align:center;padding:14px;background:var(--primary);color:var(--on-primary);border-radius:8px}.order-primary-controls>.order-operation{padding:0;border:0;background:transparent}
 .payment-panel{min-width:0}.payment-panel .order-line>div{min-width:0;width:100%}.payment-panel .order-actions{flex-wrap:wrap}.payment-panel .ui-btn,.payment-panel .store-primary-link{white-space:normal;overflow-wrap:anywhere}.payment-panel .order-facts dd{overflow-wrap:anywhere}
+
+.payment-request-dialog{display:grid;gap:18px}
+.payment-request-dialog header{padding-bottom:16px;border-bottom:1px solid var(--border,#ded8cf)}
+.payment-request-dialog header strong{font-size:20px}
+.payment-request-dialog header p{margin:8px 0 0;color:var(--text-muted,#77716a)}
+.payment-request-amount{display:grid;gap:5px;padding:14px;background:var(--surface,#faf8f3);border-radius:12px}
+.payment-request-amount strong{font-size:28px;font-weight:600}
+.payment-request-amount span,.payment-request-amount small{color:var(--text-muted,#77716a)}
+.payment-message-preview{background:#242424;color:#f8f6f1;border-radius:12px;padding:16px;overflow-wrap:anywhere;line-height:1.55}
+.payment-message-preview p{white-space:pre-wrap;margin:8px 0 14px}
+.payment-message-preview small{display:block;color:#d0cbc3}
+.payment-preview-button{background:#343434;border-radius:8px;padding:12px;margin-top:12px;text-align:center;font-weight:600}
+@media(max-width:400px){.payment-request-dialog{gap:14px}.payment-message-preview{padding:12px}}
