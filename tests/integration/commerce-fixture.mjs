@@ -16,7 +16,7 @@ try{
  await db.exec(`begin;
  update public.workshop_settings set commerce_released=true,business_settings=jsonb_set(business_settings,'{orders}',
  '{"enabled":true,"ready":true,"made":true,"custom":false,"reserve_hours":24,"payment_hours":24,"sketch":true}');
- update public.workshop_settings set business_settings=jsonb_set(business_settings,'{delivery}',business_settings->'delivery'||'{"courier":true,"pickup":true}'::jsonb);
+ update public.workshop_settings set business_settings=jsonb_set(business_settings,'{delivery}',coalesce(business_settings->'delivery','{}'::jsonb)||'{"courier":true,"pickup":true}'::jsonb);
  insert into public.products(id,slug,title,description,dimensions,materials,status,category_id)
  select '04420000-0000-4000-8000-000000000001','qa-commerce','Миниатюра для проверки оформления','Локальное тестовое изделие. В рабочем магазине не создаётся.','18 × 12 × 10 см','Дерево, бумага','published',id from public.categories order by id limit 1
  on conflict(id) do update set status='published';
