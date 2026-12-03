@@ -1,6 +1,7 @@
 export type BotButton={text:string;url?:string;web_app?:{url:string};callback_data?:string};
-export function contextMenu(origin:string,start=false):{text:string;buttons:BotButton[][]}{return {text:start?'Ваш маленький мир.\n\nСоздаём интерьерные миниатюры вручную, с вниманием к каждой детали. Выберите готовую работу или расскажите нам о своей идее.':'Здравствуйте! Чем можем вам помочь?',buttons:[[{text:'Открыть магазин',web_app:{url:origin+'/mini?next=%2Fcatalog'}}],[{text:'Мои заказы',callback_data:'orders'},{text:'Обсудить проект',web_app:{url:origin+'/mini?next=%2Fcustom'}}]]};}
-export function discussionButtons(origin:string,order:string|null):BotButton[][]{return [[{text:order?'Посмотреть заказ':'Посмотреть проект',web_app:{url:origin+'/mini?next='+encodeURIComponent(order?'/profile/orders/'+order:'/profile/projects')}}],[{text:'Сменить заказ',callback_data:'orders'},{text:'Завершить обсуждение',callback_data:'done'}]];}
+export function contextMenu(origin:string,start=false):{text:string;buttons:BotButton[][]}{return {text:start?'Ваш маленький мир.\n\nСоздаём интерьерные миниатюры вручную, с вниманием к каждой детали. Выберите готовую работу или расскажите нам о своей идее.':'Здравствуйте! Чем можем вам помочь?',buttons:[[{text:'Открыть магазин',web_app:{url:origin+'/mini?next=%2Fcatalog'}}],[{text:'Мои заказы',callback_data:'orders'},{text:'Обсудить проект',callback_data:'project_menu'}]]};}
+export function discussionButtons(origin:string,order:string|null):BotButton[][]{return [[{text:order?'Посмотреть заказ':'Посмотреть проект',web_app:{url:origin+'/mini?next='+encodeURIComponent(order?'/profile/orders/'+order:'/profile/projects')}},{text:'Другой заказ',callback_data:'orders'}]];}
+export function projectMenu(origin:string):{text:string;buttons:BotButton[][]}{return {text:'Создадим что-то особенное?\nРасскажите, какую миниатюру вы хотели бы создать. Можно прислать фотографии, эскизы или просто описать свою идею',buttons:[[{text:'Написать мастеру',callback_data:'project_write'}],[{text:'Заполнить заявку',web_app:{url:origin+'/mini?next=%2Fcustom'}},{text:'Назад',callback_data:'menu'}]]};}
 export function orderChoices(origin:string,items:{id:string;kind:string;title:string}[]):BotButton[][]{return [...items.map(c=>[{text:c.title.slice(0,100),callback_data:c.kind+':'+c.id}]),[{text:'Все заказы ↗',web_app:{url:origin+'/mini?next=%2Fprofile%2Forders'}},{text:'Назад',callback_data:'menu'}]];}
 export function parsePrivateInteraction(raw:unknown):{updateId:number;senderId:number;action:string|null;callbackId?:string}|null{
  if(!raw||typeof raw!=='object')return null;
@@ -9,9 +10,10 @@ export function parsePrivateInteraction(raw:unknown):{updateId:number;senderId:n
  const cb=u.callback_query,m=u.message,from=cb?.from??m?.from,chat=cb?.message?.chat??m?.chat;
  if(from?.is_bot!==false||!Number.isSafeInteger(from.id)||from.id!<=0||chat?.type!=='private'||chat.id!==from.id||m?.sender_chat)return null;
  let action:string|null=null;
- if(cb){if(cb.message?.from?.is_bot!==true||typeof cb.id!=='string'||cb.id.length>200||typeof cb.data!=='string'||!/^(orders|done|menu|(?:context|order|project):[a-f0-9-]{36})$/.test(cb.data))return null;action=cb.data;}
+ if(cb){if(cb.message?.from?.is_bot!==true||typeof cb.id!=='string'||cb.id.length>200||typeof cb.data!=='string'||!/^(orders|done|menu|project_menu|project_write|(?:context|order|project):[a-f0-9-]{36})$/.test(cb.data))return null;action=cb.data;}
  else if(m?.text){
   if(/^\/orders(?:@roomlet_shop_bot)?\s*$/i.test(m.text))action='orders';
+  else if(/^\/custom(?:@roomlet_shop_bot)?\s*$/i.test(m.text))action='project_menu';
   else if(/^\/done(?:@roomlet_shop_bot)?\s*$/i.test(m.text))action='done';
   else{const match=/^\/start(?:@roomlet_shop_bot)?\s+(order|project)_([a-f0-9-]{36})\s*$/i.exec(m.text);if(match)action=match[1].toLowerCase()+':'+match[2].toLowerCase();}
  }

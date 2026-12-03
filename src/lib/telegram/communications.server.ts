@@ -1,6 +1,7 @@
 import 'server-only';
 import {telegramAdmin} from './http.server';
 import {sendTelegramPayload,sendWithTopicRecovery,topicError,type ChatUpdate} from './communications';
+import {ensureInquiryIdentity} from './inquiry.server';
 
 export async function deliverChatMessage(id:string){
   const token=process.env.TELEGRAM_BOT_TOKEN;
@@ -20,9 +21,10 @@ export async function deliverChatMessage(id:string){
 }
 export async function receiveChat(update:ChatUpdate){
   const db=telegramAdmin();
+  if(update.private&&!update.replyTo){const intent=await db.rpc('roomlet_inquiry_intent',{p_sender:update.senderId,p_update:update.updateId});if(intent.error)throw Error('Context unavailable');if(intent.data&&!await ensureInquiryIdentity(update))return {accepted:false,needsLink:true};}
   const result=await db.rpc('roomlet_ingest_context_message',{p_update:update.updateId,p_chat:update.chatId,p_sender:update.senderId,p_message:update.messageId,p_reply:update.replyTo,p_thread:update.threadId,p_body:update.text,p_attachment:update.attachment});
   if(result.error)throw Error('Message was not saved');
-  if(result.data){await flushTelegram();await deliverChatMessage(result.data);return true;}return false;
+  if(result.data){await flushTelegram();await deliverChatMessage(result.data);const receipt=await db.rpc('roomlet_chat_receipt',{p_id:result.data});if(receipt.error)throw Error('Receipt unavailable');return {accepted:true,ackUpdateId:receipt.data?.update_id as number,startsProject:receipt.data?.starts_project===true,delivered:receipt.data?.delivery==='sent'};}return {accepted:false};
 }
 
 // Small durable outbox, drained by the existing Node server. Each DB claim is atomic

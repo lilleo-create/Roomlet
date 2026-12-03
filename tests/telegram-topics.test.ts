@@ -88,7 +88,7 @@ test('closed topics reopen; deleted topics request replacement; uncertain sends 
  }
  let calls=0;const timeout=(async()=>{calls++;throw Error('timeout');}) as typeof fetch;
  assert.equal((await sendWithTopicRecovery('local',{chat_id:-1001,thread_id:8,text:'Hello'},timeout)).status,'uncertain');assert.equal(calls,1);
- const origin='https://roomlet.example';assert.deepEqual(contextMenu(origin).buttons.map(r=>r.length),[1,2]);assert.equal(discussionButtons(origin,randomUUID()).flat().length,3);
+ const origin='https://roomlet.example';assert.deepEqual(contextMenu(origin).buttons.map(r=>r.length),[1,2]);assert.equal(discussionButtons(origin,randomUUID()).flat().length,2);
  const id=randomUUID();assert.equal(orderChoices(origin,[{id,kind:'order',title:'RL-00001 · Миниатюра'}])[0][0].text,'RL-00001 · Миниатюра');
  assert.equal(parsePrivateInteraction({update_id:3,callback_query:{id:'cb',data:'order:'+id,from:{id:42,is_bot:false},message:{chat:{id:42,type:'private'},from:{is_bot:true}}}})?.action,'order:'+id);
 });

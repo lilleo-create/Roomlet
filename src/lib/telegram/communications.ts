@@ -12,7 +12,7 @@ export function parseChatUpdate(value:unknown):ChatUpdate|null{
   if(!text.trim()||text.length>3500||text.trimStart().startsWith('/'))return null;
   const privateChat=c?.type==='private';
   if(privateChat?c!.id!==f.id:!['group','supergroup'].includes(c?.type??'')||c!.id!>=0||!Number.isSafeInteger(m!.reply_to_message?.message_id)||!Number.isSafeInteger(m!.message_thread_id)||m!.message_thread_id!<=1)return null;
-  return {updateId:u.update_id!,messageId:m!.message_id!,chatId:c!.id!,senderId:f.id!,name:[f.first_name,f.last_name].filter(Boolean).join(' ').slice(0,100)||'Покупатель',text:text.trim(),private:privateChat,replyTo:privateChat?null:m!.reply_to_message!.message_id!,threadId:privateChat?null:m!.message_thread_id!,attachment};
+  return {updateId:u.update_id!,messageId:m!.message_id!,chatId:c!.id!,senderId:f.id!,name:[f.first_name,f.last_name].filter(Boolean).join(' ').slice(0,100)||'Покупатель',text:text.trim(),private:privateChat,replyTo:Number.isSafeInteger(m!.reply_to_message?.message_id)?m!.reply_to_message!.message_id!:null,threadId:privateChat?null:m!.message_thread_id!,attachment};
 }
 export type TopicError='closed'|'missing'|'unchanged';
 export function topicError(description:unknown):TopicError|undefined{
