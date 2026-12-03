@@ -1,10 +1,10 @@
 import 'server-only';
 import {telegramAdmin} from './http.server';
-import {sendTelegramPayload,sendWithTopicRecovery,topicError,type ChatUpdate} from './communications';
+import {chatDeliveryPayload,sendTelegramPayload,sendWithTopicRecovery,topicError,type ChatUpdate} from './communications';
 import {ensureInquiryIdentity} from './inquiry.server';
 import {telegramFetch} from './telemetry';
 import type {TelegramPayload} from './communications';
-type Delivery=TelegramPayload&{needs_context?:boolean;show_context?:boolean;conversation_id:string};
+type Delivery=TelegramPayload&{needs_context?:boolean;show_context?:boolean;context_title?:string;conversation_id:string};
 
 export async function deliverChatMessage(id:string,prepared?:Delivery){
   const token=process.env.TELEGRAM_BOT_TOKEN;
@@ -13,7 +13,7 @@ export async function deliverChatMessage(id:string,prepared?:Delivery){
   const claim=prepared?{data:prepared,error:null}:await db.rpc('roomlet_claim_chat_delivery',{p_id:id});
   if(claim.error)throw Error('Не удалось подготовить отправку.');
   if(!claim.data)return;
-  const result=await sendWithTopicRecovery(token,{...claim.data,reply_markup:claim.data.chat_id>0&&claim.data.show_context&&claim.data.needs_context?{inline_keyboard:[[{text:'Ответить',callback_data:'context:'+claim.data.conversation_id}]]}:undefined},telegramFetch);
+  const result=await sendWithTopicRecovery(token,chatDeliveryPayload(claim.data),telegramFetch);
   if(result.topicError==='missing'&&claim.data.chat_id<0){
     const recovered=await db.rpc('roomlet_recover_chat_delivery',{p_id:id,p_thread:claim.data.thread_id});
     if(recovered.error)throw Error('Не удалось восстановить тему.');
