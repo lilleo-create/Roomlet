@@ -22,7 +22,7 @@ export function topicError(description:unknown):TopicError|undefined{
  if(/TOPIC_DELETED|TOPIC_ID_INVALID|MESSAGE_THREAD_INVALID|message thread not found/i.test(description))return 'missing';
  if(/TOPIC_NOT_MODIFIED/i.test(description))return 'unchanged';
 }
-export type SendResult={status:'sent'|'failed'|'uncertain';messageId:number|null;topicError?:TopicError};
+export type SendResult={status:'sent'|'failed'|'uncertain';messageId:number|null;chatId?:number;topicError?:TopicError};
 // A timeout may already have delivered a message. Never automatically retry it.
 export async function sendTelegramText(token:string,chatId:number,text:string,fetcher:typeof fetch=fetch):Promise<SendResult>{
  return sendTelegramPayload(token,{chat_id:chatId,text},fetcher);
@@ -41,10 +41,24 @@ export async function sendTelegramPayload(token:string,p:TelegramPayload,fetcher
   try{
     const r=await fetcher(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000),cache:'no-store'});
     const data=await r.json();
-    if(r.ok&&data.ok===true&&Number.isSafeInteger(data.result?.message_id))return {status:'sent',messageId:data.result.message_id};
+    if(r.ok&&data.ok===true&&Number.isSafeInteger(data.result?.message_id))return {status:'sent',messageId:data.result.message_id,...(Number.isSafeInteger(data.result?.chat?.id)?{chatId:data.result.chat.id}:{})};
     const reason=data.ok===false?topicError(data.description):undefined;
     return {status:data.ok===false?'failed':'uncertain',messageId:null,...(reason?{topicError:reason}:{})};
   }catch{return {status:'uncertain',messageId:null};}
+}
+export type KeyboardEditResult={status:'done'|'unavailable'|'retry';retryAfter?:number};
+// Replacing a keyboard is idempotent, including after an unknown network result.
+// It must never fall back to sending a new message or editing its text.
+export async function editTelegramPaymentKeyboard(token:string,chatId:number,messageId:number,replyMarkup:unknown,fetcher:typeof fetch=fetch):Promise<KeyboardEditResult>{
+ if(!Number.isSafeInteger(chatId)||chatId<=0||!Number.isSafeInteger(messageId)||messageId<=0)return {status:'unavailable'};
+ try{
+  const response=await fetcher(`https://api.telegram.org/bot${token}/editMessageReplyMarkup`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chatId,message_id:messageId,reply_markup:replyMarkup}),signal:AbortSignal.timeout(10000),cache:'no-store'});
+  const data=await response.json();
+  if(response.ok&&data.ok===true||data.ok===false&&/message is not modified/i.test(data.description??''))return {status:'done'};
+  if(response.status===429||data.error_code===429)return {status:'retry',retryAfter:Number.isSafeInteger(data.parameters?.retry_after)?Math.max(1,Math.min(86400,data.parameters.retry_after)):60};
+  if(data.ok===false&&[400,403].includes(data.error_code))return {status:'unavailable'};
+  return {status:'retry'};
+ }catch{return {status:'retry'};}
 }
 // Reopening is safe to repeat. Resend only after Telegram explicitly rejected the first send.
 export async function sendWithTopicRecovery(token:string,p:TelegramPayload,fetcher:typeof fetch=fetch):Promise<SendResult>{

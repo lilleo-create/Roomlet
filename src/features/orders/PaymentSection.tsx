@@ -5,8 +5,9 @@ import {ContextNote} from '@/components/ui';
 import type {Order} from './model';
 import type {PaymentQuote} from './payment-actions';
 import type {PaymentNotice} from '@/lib/payments/messages';
+import {DeliveryTerms} from './DeliveryTerms';
 export async function PaymentSection({order,studio=false}:{order:Order;studio?:boolean}){
- if(!order.payment_sandbox)return null;
+ if(!order.payment_sandbox)return <DeliveryTerms order={order} studio={studio}/>;
  const db=await createRoomletClient();const {data:{user}}=await db.auth.getUser();
  if(!user)return null;
  const profile=await db.from('profiles').select('role').eq('id',user.id).single();
@@ -17,5 +18,5 @@ export async function PaymentSection({order,studio=false}:{order:Order;studio?:b
   db.rpc('roomlet_payment_quote',{p_order:order.id}),
  ]);
  if(payments.error||notices.error||quote.error)throw Error('Не удалось загрузить состояние оплаты.');
- return <PaymentPanel order={order} studio={studio} requests={payments.data as RequestView[]} notices={notices.data as PaymentNotice[]} quote={quote.data as PaymentQuote} configured={paymentConfigured()}/>;
+ return <><DeliveryTerms order={order} studio={studio}/><PaymentPanel order={order} studio={studio} requests={payments.data as RequestView[]} notices={notices.data as PaymentNotice[]} quote={quote.data as PaymentQuote} configured={paymentConfigured()}/></>;
 }

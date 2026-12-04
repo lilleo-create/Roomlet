@@ -27,8 +27,20 @@ test('a reminder presents the same amount and checkout button as the original re
  const reminder=paymentMessage({...base,event:'reminder'},'buyer');
  assert.equal(reminder.heading,'Напоминание об оплате');
  assert.equal(reminder.button,paymentMessage(base,'buyer').button);
- assert.match(reminder.text,/Предоплата \(50%\): 2 950 ₽/);
+ assert.match(reminder.text,/Предоплата: 2 950 ₽/);
+ assert.doesNotMatch(reminder.text,/Стоимость:|Остаток:|50%/);
  assert.doesNotMatch(reminder.text,/Все детали согласовали/);
+});
+test('all confirmations name the public order and item once, final product receipt is explicit',()=>{
+ for(const audience of ['buyer','team'] as const)for(const stage of ['deposit','full','balance','delivery','refund'] as const){
+  const message=paymentMessage({...base,event:'confirmed',stage,remaining_minor:stage==='deposit'?295000:0},audience);
+  assert.equal(message.text.split(base.number).length,2);
+  assert.equal(message.text.split('Токийское кафе').length,2);
+  assert.equal(message.text.split('Тестовая оплата').length,2);
+  if(stage==='full'||stage==='balance')assert.equal(message.heading,'Заказ полностью оплачен');
+  if(stage==='delivery')assert.doesNotMatch(message.heading,/Заказ полностью/);
+  if(audience==='buyer')assert.equal(message.button,'Посмотреть заказ');
+ }
 });
 test('fresh notice data unlocks reminders after delivery and after cooldown',()=>{
  const initial:PaymentNotice={id:'request-notice',request_id:'payment',state:'queued',request:true,reminder:false,cooldown:false,reminder_link:null};

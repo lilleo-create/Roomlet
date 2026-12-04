@@ -58,7 +58,11 @@ test('Stage D: isolated accounting, permissions, idempotency, late payment and r
  await db.exec('reset role');await db.query("update payment_requests set submitted_at=now()-interval '25 hours',lease_until=null where id=$1",[pending.id]);await db.exec('set role service_role');assert.equal(await claim({amount:'changed'}),null);
  await user(owner);assert.equal((await reserve(fresh)).id,pending.id,'unknown old request blocks a new charge');
  await user(admin);await assert.rejects(db.query("select roomlet_order_action($1,'cancel','{}',$2)",[fresh,randomUUID()]),/Sandbox/);await user(owner);
- await db.query('select roomlet_payment_delivery($1,70000)',[order]);const delivery=await reserve(order,'receipt',null,null,randomUUID(),'delivery');assert.equal(Number(delivery.amount_minor),70000);await settle(delivery.id,'succeeded');await user(owner);
+ await db.query('select roomlet_payment_delivery($1,70000)',[order]);
+ await assert.rejects(reserve(order,'receipt',null,null,randomUUID(),'delivery'),/Delivery acceptance required/);
+ const deliveryVersion=(await db.query<{version:number}>('select delivery_proposal_version version from orders where id=$1',[order])).rows[0].version;
+ await db.query('select roomlet_delivery_accept($1,$2,$3)',[order,deliveryVersion,randomUUID()]);
+ const delivery=await reserve(order,'receipt',null,null,randomUUID(),'delivery');assert.equal(Number(delivery.amount_minor),70000);await settle(delivery.id,'succeeded');await user(owner);
  assert.equal(Number((await db.query<{delivery_paid_minor:number}>('select delivery_paid_minor from orders where id=$1',[order])).rows[0].delivery_paid_minor),70000);
  const restRefund=await reserve(order,'refund',first.id,285000);await settle(restRefund.id,'succeeded');await user(owner);await assert.rejects(reserve(order,'refund',first.id,100),/Refund exceeds/);
  // Provider ID remains recoverable after the POST retry window; scheduling cannot starve newer work.

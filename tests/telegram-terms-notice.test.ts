@@ -29,17 +29,18 @@ test('Telegram gets the current versioned offer only for its intended buyer',asy
   assert.match(claimed.proposal_payload.title,/RP-\d+ · /);
 });
 
-test('proposal messages show payment terms with two native links to the authenticated profile',()=>{
+test('proposal messages show native version-bound confirmation and a Mini App view button',()=>{
   const id='99b5cf28-1a3b-4fc7-a0b0-1831b348b3e4';
-  const base={title:'Токийское кафе',price_minor:590000,currency:'RUB',ready_date:'2030-01-30',deposit_percent:0};
+  const base={notice_id:id,version:2,title:'Токийское кафе',price_minor:590000,currency:'RUB',ready_date:'2030-01-30',deposit_percent:0};
   const project=proposalMessage({...base,order_id:null,project_id:id},'https://workshop.example');
   assert.match(project.text,/Без предоплаты/);
   assert.match(project.text,/30\.01\.2030/);
   assert.deepEqual(project.reply_markup?.inline_keyboard.map(([button])=>button),[
-    {text:'Подтверждаю условия',url:`https://workshop.example/profile/projects?project=${id}#project-${id}`},
-    {text:'Предложить изменения',url:`https://workshop.example/profile/projects?project=${id}&terms=changes#project-${id}`},
+    {text:'Подтверждаю условия',callback_data:`agree:a:${id}`},
+    {text:'Предложить изменения',callback_data:`agree:c:${id}`},
+    {text:'Посмотреть проект',web_app:{url:'https://workshop.example/mini?next='+encodeURIComponent('/profile/projects?project='+id)}},
   ]);
   const order=proposalMessage({...base,order_id:id,project_id:null,deposit_percent:30},'https://workshop.example');
   assert.match(order.text,/Предоплата: 30%/);
-  assert.equal(order.reply_markup?.inline_keyboard[1][0].url,`https://workshop.example/profile/orders/${id}?terms=changes#order-terms`);
+  assert.equal(order.reply_markup?.inline_keyboard[1][0].callback_data,`agree:c:${id}`);
 });

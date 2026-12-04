@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { useRouter } from "next/navigation";
 import { authDestination } from "./auth-paths";
 import {track} from '@/lib/analytics';
+import {miniDestination} from '@/lib/telegram/navigation';
 
 type WebApp = {initData: string; ready: () => void};
 type Session = {status: string; mini: boolean; login:(next?:string)=>Promise<void>; link: (accountId: string, allowTransfer?: boolean) => Promise<string>};
@@ -44,7 +45,7 @@ export function TelegramSession({children}: {children: ReactNode}) {
     signingIn.current=true;setState({status:'pending',mini:true});track('auth_started',{method:'telegram'});
     const status=await exchange();setState({status,mini:true});signingIn.current=false;
     track(status==='authenticated'?'auth_completed':'auth_failed',{method:'telegram'});
-    if(status==='authenticated'){router.replace(authDestination(next));router.refresh();}
+    if(status==='authenticated'){router.replace(miniDestination(next)??authDestination(next));router.refresh();}
   }
 
   async function ready() {
@@ -56,7 +57,9 @@ export function TelegramSession({children}: {children: ReactNode}) {
     track('mini_app_open');
     // SDK data only selects the UX. Authentication happens on the server.
     const location = new URL(window.location.href);
-    const next = authDestination(location.searchParams.get("next"));
+    const start = new URLSearchParams(app.initData).get('start_param');
+    const miniNext = miniDestination(location.searchParams.get('next'),start);
+    const next = miniNext ?? authDestination(location.searchParams.get("next"));
     const linking = ["/mini/link","/profile/telegram"].includes(location.pathname) ||
       location.pathname === "/profile/login" && ["/mini/link","/profile/telegram"].includes(next);
     if (linking) { setState({status:"link",mini:true}); return; }
@@ -64,12 +67,12 @@ export function TelegramSession({children}: {children: ReactNode}) {
       setState({status:"link",mini:true}); router.replace("/mini/link"); return;
     }
     setState({status:"pending",mini:true});
-    if(location.pathname==='/mini') router.replace(location.searchParams.has('next')?next:'/');
+    if(location.pathname==='/mini') router.replace(miniNext??(location.searchParams.has('next')?next:'/'));
     const status = await exchange(undefined,false,true);
     setState({status,mini:true});
     if(status==='guest') track('guest_session_started');
     if (status !== "authenticated") return;
-    if (location.pathname === "/mini") router.replace(location.searchParams.has("next") ? next : "/");
+    if (location.pathname === "/mini" || miniDestination(null,start)) router.replace(miniNext??(location.searchParams.has("next") ? next : "/"));
     else if (["/profile/login","/profile/register"].includes(location.pathname)) router.replace(next);
     router.refresh();
   }

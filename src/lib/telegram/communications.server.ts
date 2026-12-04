@@ -4,8 +4,9 @@ import {chatDeliveryPayload,sendTelegramPayload,sendWithTopicRecovery,topicError
 import {ensureInquiryIdentity} from './inquiry.server';
 import {telegramFetch} from './telemetry';
 import type {TelegramPayload} from './communications';
-import {paymentMessage,type PaymentMessageData} from '@/lib/payments/messages';
-import {proposalMessage,type ProposalMessageData} from './proposal-message';
+import {noticePayload} from './notice-payload';
+import {savePaymentNoticeReceipt,flushPaymentNoticeKeyboards} from './payment-keyboards.server';
+import {saveAgreementNoticeReceipt,flushAgreementEdits} from './agreements.server';
 type Delivery=TelegramPayload&{needs_context?:boolean;show_context?:boolean;context_title?:string;conversation_id:string};
 
 export async function deliverChatMessage(id:string,prepared?:Delivery){
@@ -72,29 +73,30 @@ export async function flushTelegram(){
     if(receipt.error)throw Error('Не удалось сохранить статус копии для рабочей группы.');
   }
   await flushNotices(token);
+  await flushPaymentNoticeKeyboards(token);
+  await flushAgreementEdits();
 }
 async function flushNotices(token:string){
   const db=telegramAdmin();
   for(let i=0;i<20;i++){
     const r=await db.rpc('roomlet_claim_notice');if(r.error)throw Error('Не удалось проверить уведомления.');if(!r.data)break;
-    let payload:TelegramPayload=r.data;
-    if(r.data.payment_payload){
-      const data=r.data.payment_payload as PaymentMessageData,audience=r.data.payment_audience==='team'?'team':'buyer';
-      const message=paymentMessage(data,audience);
-      const origin=process.env.ROOMLET_SITE_URL;
-      const url=audience==='team'&&origin?origin+'/studio/orders/'+data.order_id:r.data.payment_url;
-      payload={...r.data,text:message.html,parse_mode:'HTML',reply_markup:message.button&&url?{inline_keyboard:[[{text:message.button,url}]]}:undefined};
-    }else if(r.data.proposal_payload){
-      payload={...r.data,...proposalMessage(r.data.proposal_payload as ProposalMessageData,process.env.ROOMLET_SITE_URL)};
-    }
+    const payload=noticePayload(r.data,process.env.ROOMLET_SITE_URL);
     const sent=await sendTelegramPayload(token,payload,telegramFetch);
+    if(sent.status==='sent'&&r.data.payment_audience!=='team'&&['request','reminder'].includes(r.data.payment_payload?.event)){
+      await savePaymentNoticeReceipt(r.data.id,sent);
+    }
+    if(r.data.proposal_payload?.notice_id)await saveAgreementNoticeReceipt(r.data.id,sent);
     const saved=await db.rpc('roomlet_finish_notice',{p_id:r.data.id,p_status:sent.status});if(saved.error)throw Error('Не удалось сохранить статус уведомления.');
   }
 }
 export async function flushTelegramSafely(){try{await flushTelegram();}catch{console.warn('Telegram outbox deferred');}}
 export async function flushNoticesSafely(){
   const token=process.env.TELEGRAM_BOT_TOKEN;
-  if(token)try{await flushNotices(token);}catch{console.warn('Telegram notices deferred');}
+  if(token){
+    try{await flushNotices(token);}catch{console.warn('Telegram notices deferred');}
+    try{await flushPaymentNoticeKeyboards(token);}catch{console.warn('Telegram payment buttons deferred');}
+    try{await flushAgreementEdits();}catch{console.warn('Telegram agreement buttons deferred');}
+  }
 }
 
 export class TelegramRejected extends Error{constructor(public description:unknown){super('Telegram не подтвердил доступ. Проверьте номер группы и права бота.');}}

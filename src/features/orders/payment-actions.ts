@@ -42,7 +42,14 @@ export async function checkPayments(order:string){
 export async function agreeDeliveryPayment(order:string,amount:number){
  if(!uuid(order)||!Number.isSafeInteger(amount))return {error:'Проверьте сумму.'};
  const db=await session(),result=await db.rpc('roomlet_payment_delivery',{p_order:order,p_amount:amount});
- if(result.error)return {error:'Не удалось сохранить стоимость. Проверьте права и существующие запросы доставки.'};refresh(order);return {ok:true};
+ if(result.error)return {error:'Не удалось предложить стоимость. Проверьте права и существующие запросы доставки.'};
+ await flushNoticesSafely();refresh(order);return {ok:true};
+}
+export async function acceptDeliveryTerms(order:string,version:number,key:string){
+ if(!uuid(order)||!uuid(key)||!Number.isSafeInteger(version)||version<1)return {error:'Обновите условия доставки.'};
+ const db=await session(),r=await db.rpc('roomlet_delivery_accept',{p_order:order,p_version:version,p_key:key});
+ if(r.error)return {error:'Условия доставки изменились или подтверждение недоступно. Обновите заказ.'};
+ await flushNoticesSafely();refresh(order);return {ok:true};
 }
 export async function reviewTestPayment(order:string){
  if(!uuid(order))return {error:'Некорректный заказ.'};

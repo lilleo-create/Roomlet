@@ -25,7 +25,13 @@ test('payment UX: agreed sandbox project, server quote, note and dispatch are pr
  await assert.rejects(db.query('select roomlet_payment_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9)',[order,'product','full',quote.terms_version,'',randomUUID(),true,177000,null]),/Payment choice changed/);
  await assert.rejects(db.query('select roomlet_payment_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9)',[order,'product','deposit',quote.terms_version,'Другое сообщение',randomUUID(),true,177000,null]),/Payment choice changed/);
  await db.query('select roomlet_payment_delivery($1,50000)',[order]);
+ const offeredVersion=(await db.query<{version:number}>('select delivery_proposal_version version from orders where id=$1',[order])).rows[0].version;
+ assert.equal((await db.query<{q:{options:{stage:string}[]}}>('select roomlet_payment_quote($1) q',[order])).rows[0].q.options.some(option=>option.stage==='delivery'),false);
+ await db.query('select roomlet_delivery_accept($1,$2,$3)',[order,offeredVersion,randomUUID()]);
  await db.query('select roomlet_payment_delivery($1,90000)',[order]);
+ await assert.rejects(db.query('select roomlet_delivery_accept($1,$2,$3)',[order,offeredVersion,randomUUID()]),/Proposal changed/);
+ const updatedVersion=(await db.query<{version:number}>('select delivery_proposal_version version from orders where id=$1',[order])).rows[0].version;
+ await db.query('select roomlet_delivery_accept($1,$2,$3)',[order,updatedVersion,randomUUID()]);
  await assert.rejects(db.query('select roomlet_payment_prepare($1,$2,$3,$4,$5,$6,$7,$8,$9)',[order,'delivery','delivery',quote.terms_version,'',randomUUID(),true,50000,null]),/Payment choice changed/);
  await user(other);await assert.rejects(db.query('select roomlet_payment_quote($1)',[order]),{code:'42501'});await assert.rejects(db.query('select roomlet_payment_dispatch($1)',[prepared.id]),{code:'42501'});
  await db.exec('reset role');assert.equal((await db.query<{id:string}>('select id from conversations where order_id=$1',[order])).rows[0].id,conversation);
@@ -36,11 +42,19 @@ test('payment UX: agreed sandbox project, server quote, note and dispatch are pr
  await db.exec('reset role');const notices=await db.query<{payment_payload:{message:string;stage:string}}>('select payment_payload from roomlet_private.chat_notices where payment_request_id=$1',[prepared.id]);assert.equal(notices.rows.length,1);assert.equal(notices.rows[0].payment_payload.message,args[4]);
  await db.query("select roomlet_payment_apply($1,'ux-provider','canceled',null)",[prepared.id]);await db.query("select roomlet_payment_apply($1,'ux-provider','canceled',null)",[prepared.id]);
  assert.equal((await db.query('select id from roomlet_private.chat_notices where payment_request_id=$1',[prepared.id])).rows.length,3);assert.equal((await db.query('select id from order_payments where order_id=$1',[order])).rows.length,0);
- assert.equal((await db.query('select id from roomlet_private.chat_notices where project_id=$1 and recipient_id is null',[project])).rows.length,0);
+ const projectTeamNotices=(await db.query<{event_key:string}>('select event_key from roomlet_private.chat_notices where project_id=$1 and recipient_id is null',[project])).rows;
+ assert.deepEqual(projectTeamNotices,[{event_key:'agreement-accepted:'+project+':terms:1'}]);
  assert.equal((await db.query("select id from roomlet_private.chat_notices where project_id=$1 and recipient_id=$2 and event_key like 'terms-offer:%'",[project,owner])).rows.length,1);
  await db.query("insert into auth.identities(user_id,provider,provider_id) values($1,'custom:roomlet-telegram','tg:42')",[owner]);
  await db.query("select roomlet_configure_chat($1,-1001,'Workshop','roomlet_shop_bot',true)",[owner]);
- const notice=(await db.query<{n:{payment_payload:{event:string}}}>('select roomlet_claim_notice() n')).rows[0].n;assert.equal(notice.payment_payload.event,'canceled');
+ let notice:{id:string;payment_payload?:{event:string}}|null=null;
+ for(let i=0;i<10;i++){
+  notice=(await db.query<{n:typeof notice}>('select roomlet_claim_notice() n')).rows[0].n;
+  assert.ok(notice);
+  if(notice.payment_payload)break;
+  await db.query("select roomlet_finish_notice($1,'sent')",[notice.id]);
+ }
+ assert.equal(notice?.payment_payload?.event,'canceled');
  assert.equal((await db.query<{state:string}>("select state from roomlet_private.chat_notices where payment_request_id=$1 and event_key like '%:request:buyer'",[prepared.id])).rows[0].state,'superseded');
  assert.equal((await db.query<{commerce_released:boolean}>('select commerce_released from workshop_settings')).rows[0].commerce_released,false);
 });
