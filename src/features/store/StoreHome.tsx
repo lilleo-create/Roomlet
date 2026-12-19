@@ -30,6 +30,6 @@ export function StoreHome({ products, demo = false, customEnabled, composition =
         <Link href="/custom">{demo||customEnabled ? "Обсудить проект" : "Об индивидуальном заказе"}</Link>
       </div>
     </section>
-    <Link className="home-archive" href="/catalog?availability=archive">Архив работ</Link>
+    {demo && ordered.some(p => p.status === "archive") && <Link className="home-archive" href="/catalog?availability=archive">Архив работ</Link>}
   </div>;
 }

@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 import Link from 'next/link';
-import {Heart} from 'lucide-react';
+import {Heart, SlidersHorizontal} from 'lucide-react';
 import { PageHeading, EmptyState, SearchInput, Select } from "@/components/ui";
 import { track } from "@/lib/analytics";
 import { ProductCard } from "./ProductCard";
@@ -14,28 +14,40 @@ type FilterProps = {
   query: string; onQuery: (value: string) => void;
 };
 export function FilterBar({ products, demo, availability, onAvailability, category, onCategory, query, onQuery }: FilterProps) {
-  const rail = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const row = rail.current;
-    const selected = row?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
-    if (!row || !selected || row.scrollWidth <= row.clientWidth) return;
-    const frame = row.getBoundingClientRect();
-    const pill = selected.getBoundingClientRect();
-    if (pill.right > frame.right) row.scrollLeft += pill.right - frame.right + 8;
-    else if (pill.left < frame.left) row.scrollLeft += pill.left - frame.left - 8;
-  }, [availability]);
+  const [expanded, setExpanded] = useState(false);
+  const panel = useId();
+  const extra = availability === "archive" || availability === "upcoming";
+  const tabs = (values: Availability[]) => values.map(value =>
+    <button key={value} type="button" aria-pressed={value === availability}
+      onClick={() => onAvailability(value)}>{availabilityNames[value]}</button>
+  );
 
   return <div className="store-filters">
     <div className="store-filter-fields">
-      <SearchInput label="Поиск" placeholder="Название или номер" value={query} maxLength={100} onChange={e => onQuery(e.target.value)} />
-      <Select label="Категория" value={category} onChange={e => onCategory(e.target.value)}>
-        <option value="">Все категории</option>{Array.from(new Set(products.map(p => p.category))).map(c => <option key={c}>{c}</option>)}
-      </Select>
+      <SearchInput placeholder="Поиск изделий" title="Поиск по названию, категории или номеру" value={query} maxLength={100} onChange={e => onQuery(e.target.value)} />
+      <button type="button" className="store-filter-toggle" aria-label="Фильтры" aria-controls={panel}
+        aria-expanded={expanded} data-active={!!category || extra} onClick={() => setExpanded(!expanded)}>
+        <SlidersHorizontal size={19} aria-hidden /><span>Фильтры</span>
+      </button>
     </div>
-    <div ref={rail} className="store-tabs" role="group" aria-label="Доступность">
-      {(Object.keys(availabilityNames) as Availability[]).filter(v => demo || (v !== "archive" && v !== "upcoming")).map(value => <button key={value} type="button" aria-pressed={value === availability} onClick={() => onAvailability(value)}>{availabilityNames[value]}</button>)}
+    <div className="store-tabs" role="group" aria-label="Доступность">
+      {tabs(["all", "ready", "made"])}
+    </div>
+    <div id={panel} hidden={!expanded}>
+      <div className="store-filter-options">
+        <Select label="Категория" value={category} onChange={e => onCategory(e.target.value)}>
+          <option value="">Все категории</option>{Array.from(new Set(products.map(p => p.category))).map(c => <option key={c}>{c}</option>)}
+        </Select>
+        {demo && <div className="store-tabs" role="group" aria-label="Другие работы">{tabs(["upcoming", "archive"])}</div>}
+      </div>
     </div>
   </div>;
+}
+
+const plural = new Intl.PluralRules("ru");
+function resultCount(count: number) {
+  const form = plural.select(count);
+  return count + " " + (form === "one" ? "изделие" : form === "few" ? "изделия" : "изделий");
 }
 
 export function Catalog({ initial = "all", products, demo }: { initial?: Availability; products: Product[]; demo: boolean }) {
@@ -43,13 +55,19 @@ export function Catalog({ initial = "all", products, demo }: { initial?: Availab
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const visible = filterProducts(products, query, category, availability);
-  return <div className="store-page"><PageHeading title="Каталог" action={<Link href="/favorites" className="ui-icon-btn" aria-label="Избранное"><Heart size={21}/></Link>}/>
+  const reset = () => { setQuery(""); setCategory(""); setAvailability("all"); };
+  const secondary = [category, availability === "archive" || availability === "upcoming" ? availabilityNames[availability] : ""].filter(Boolean);
+  return <div className="store-page store-catalog"><PageHeading title="Каталог" action={<Link href="/favorites" className="ui-icon-btn" aria-label="Избранное"><Heart size={21}/></Link>}/>
     {products.length > 0 && <FilterBar products={products} demo={demo} availability={availability} category={category} query={query}
       onAvailability={v => { setAvailability(v); track("filter_apply", { availability: v }); }}
       onCategory={v => { setCategory(v); track("filter_apply", { category: v }); }}
       onQuery={v => { setQuery(v); if (v.trim()) track("search", { length: v.trim().length }); }} />}
-    {products.length > 0 && <p aria-live="polite" className="store-result-count">Найдено объектов: {visible.length}</p>}
+    {products.length > 0 && <div className="store-result-count">
+      <span role="status">{[resultCount(visible.length), ...secondary].join(" · ")}</span>
+      {visible.length > 0 && (query || category || availability !== "all") &&
+        <button type="button" className="ui-text-link" onClick={reset}>Сбросить</button>}
+    </div>}
     {visible.length > 0 ? <div className="store-grid">{visible.map(product => <ProductCard key={product.slug} product={product} />)}</div>
-      : !products.length ? <EmptyState variant="catalog" title="Готовим новые миниатюры" description="Здесь появятся работы мастерской." /> : <EmptyState variant="search" title="Ничего не нашлось" description="Попробуйте другой запрос или сбросьте фильтры." action={<button className="store-light-button" onClick={() => { setQuery(""); setCategory(""); setAvailability("all"); }}>Сбросить фильтры</button>} />}
+      : !products.length ? <EmptyState variant="catalog" title="Готовим новые миниатюры" description="Здесь появятся работы мастерской." /> : <EmptyState variant="search" title="Ничего не нашлось" description="Попробуйте другой запрос или сбросьте фильтры." action={<button className="store-light-button" onClick={reset}>Сбросить фильтры</button>} />}
   </div>;
 }

@@ -42,5 +42,7 @@ test('proposal messages show native version-bound confirmation and a Mini App vi
   ]);
   const order=proposalMessage({...base,order_id:id,project_id:null,deposit_percent:30},'https://workshop.example');
   assert.match(order.text,/Предоплата: 30%/);
-  assert.equal(order.reply_markup?.inline_keyboard[1][0].callback_data,`agree:c:${id}`);
+  const button=order.reply_markup?.inline_keyboard[1][0];
+  assert.ok(button&&'callback_data' in button);
+  assert.equal(button.callback_data,`agree:c:${id}`);
 });

@@ -17,6 +17,11 @@ type Guide = {
 const step = (anchor: string, title: string, description: string): Step => ({anchor, title, description});
 
 export const guides = {
+  economy: {
+    title:'Экономика изделия и заказа',href:'/studio/products',permission:'finances',insideForm:true,inlineHelp:true,requiredAnchor:'economy-input',
+    instructions:['В изделии или предложении раскройте «Экономика»: сначала видны основные суммы. Заполнение необязательно, данные закрыты от покупателя.','Нажмите «Изменить расчёт» или «Добавить расходы и время». Укажите материалы и общее время. Индивидуальная ставка и другие расходы раскрываются отдельно; общая ставка — в «Настройки → Стоимость вашего труда».','«Состав расчёта» показывает расходы, время и пояснение формул. Пустые поля означают, что данных нет.','Расчёт изделия сохраняется вместе с карточкой. В предложении расчёт сохраняется вместе с условиями: снимок останется в истории.','После готовности можно указать общие фактические расходы и время. План и дневные записи не перезаписываются.'],
+    steps:[step('economy-input','Оцените затраты','Достаточно материалов, общего времени и желаемой ставки. Дополнительные поля можно пропустить.'),step('economy-result','Проверьте результат','Показатель учитывает только указанные расходы. Это не чистая прибыль и не подтверждение оплаты.')],
+  },
   welcome: {
     title: 'Знакомство со Studio', href: '/studio',
     instructions: ['Начните с раздела «Сегодня», чтобы увидеть текущие задачи.', 'Открывайте нужный раздел через меню мастерской.', 'В разделе «Ещё» найдите «Помощь» и вернитесь к подсказкам в любое время.'],
@@ -193,6 +198,10 @@ export const guides = {
 export type GuideId = keyof typeof guides;
 export type GuideStatus = 'completed' | 'skipped';
 export type GuideProgress = Partial<Record<GuideId, GuideStatus>>;
+// Existing progress also identifies returning staff who used the earlier guide system.
+export function shouldOfferWelcome(progress: GuideProgress | null, offered: boolean) {
+  return progress !== null && Object.keys(progress).length === 0 && !offered;
+}
 export const guideIds = Object.keys(guides) as GuideId[];
 export const isGuideId = (id: string): id is GuideId => Object.hasOwn(guides, id);
 

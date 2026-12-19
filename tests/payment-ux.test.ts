@@ -47,9 +47,10 @@ test('payment UX: agreed sandbox project, server quote, note and dispatch are pr
  assert.equal((await db.query("select id from roomlet_private.chat_notices where project_id=$1 and recipient_id=$2 and event_key like 'terms-offer:%'",[project,owner])).rows.length,1);
  await db.query("insert into auth.identities(user_id,provider,provider_id) values($1,'custom:roomlet-telegram','tg:42')",[owner]);
  await db.query("select roomlet_configure_chat($1,-1001,'Workshop','roomlet_shop_bot',true)",[owner]);
- let notice:{id:string;payment_payload?:{event:string}}|null=null;
+ type Notice={id:string;payment_payload?:{event:string}};
+ let notice:Notice|null=null;
  for(let i=0;i<10;i++){
-  notice=(await db.query<{n:typeof notice}>('select roomlet_claim_notice() n')).rows[0].n;
+  notice=(await db.query<{n:Notice|null}>('select roomlet_claim_notice() n')).rows[0].n;
   assert.ok(notice);
   if(notice.payment_payload)break;
   await db.query("select roomlet_finish_notice($1,'sent')",[notice.id]);

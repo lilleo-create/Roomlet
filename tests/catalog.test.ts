@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {filterProducts, findProduct, isAvailability} from "../src/features/store/products.ts";
 import {isCatalogPhotoPath, toProduct, type CatalogRecord} from "../src/features/store/catalog-record.ts";
+import {deliveryNotice, readyOrderNotice, type CheckoutSettings} from "../src/features/orders/model.ts";
 import {demoProducts} from "../src/features/store/demo-products.ts";
 
 const id = "1553cc2d-9449-4f70-a30a-e7f8c8fe2a3f";
@@ -41,4 +42,25 @@ test("демо-данные сохраняют будущие и архивны�
     assert.ok(models.length > 0 && models.every(x => !x.made && !x.ready));
   }
   assert.equal(isAvailability("constructor"), false);
+});
+
+const settings: CheckoutSettings = {
+  enabled:true, released:true, test_allowed:false, pickup:true, courier:false, zone:"", timezone:"UTC",
+};
+
+test("карточка различает закрытые заказы, демо и доступную покупку", () => {
+  assert.match(readyOrderNotice(settings,false,false), /подтвердит наличие/);
+  for (const change of [{enabled:false},{ready_enabled:false}]) {
+    assert.match(readyOrderNotice({...settings,...change},false,false), /закрыт/);
+  }
+  assert.match(readyOrderNotice(settings,true,true), /без покупки/);
+  assert.match(readyOrderNotice(settings,false,true), /недоступна/);
+  assert.match(readyOrderNotice({...settings,test_allowed:true},false,true), /тестовый заказ/);
+});
+
+test("подсказки перед входом учитывают доступные способы получения", () => {
+  assert.doesNotMatch(deliveryNotice(settings), /курьер|доставк/i);
+  assert.doesNotMatch(deliveryNotice({...settings,pickup:false,courier:true}), /самовывоз/i);
+  assert.match(deliveryNotice({...settings,courier:true}), /Самовывоз или курьер.*отдельно/);
+  assert.match(readyOrderNotice({...settings,pickup:false},false,false), /недоступно/);
 });

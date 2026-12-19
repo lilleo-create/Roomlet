@@ -35,7 +35,7 @@ export function CartPage({ products,settings,contact }: { products: Product[];se
     setConfirmed(true);
     setError("");
   }
-  return <section className="store-page store-narrow"><PageHeading title="Корзина" />
+  return <section className="store-page store-narrow store-cart"><PageHeading title="Корзина" />
     {!cart.length&&(!ready||!!loadError) ? <p role="status" aria-busy={!loadError}>{loadError||"Загружаем корзину…"}{loadError&&<Button onClick={()=>window.location.reload()}>Повторить</Button>}</p> : !cart.length ? <EmptyState variant={confirmed ? "saved" : "cart"} title={confirmed ? "Демо-заявка сохранена" : "Место для чего-то особенного."} description={confirmed ? "Черновик доступен в разделе «Мои заказы»." : "Ваша корзина пока пуста. Найдите миниатюру, которая станет частью вашего мира."} action={<Link href={confirmed ? "/profile/orders" : "/catalog"} className="store-primary-link">{confirmed ? "Мои заказы" : "Смотреть каталог"} <ArrowRight size={17} /></Link>} />
       : <><div>{cart.map(line => {
         const product = findProduct(products, line.slug);
@@ -45,15 +45,15 @@ export function CartPage({ products,settings,contact }: { products: Product[];se
           <div><Link href={`/product/${line.slug}`}>{product.title}</Link><p>{product.status!=='active'||(line.mode==='ready'?!product.ready:!product.made)?'Сейчас недоступно':line.mode === "ready" ? "Готовый экземпляр" : "Изготовление под заказ"}</p><ProductPrice product={product} /></div>
           <IconButton label={`Удалить: ${product.title}`} onClick={() => { removeLine(lineKey(line)); setError(""); }}><Trash2 size={17} /></IconButton>
         </article>;})}</div>
-        {totals.size > 0 && (demo||!checkout) && <div className="store-total"><span>Итого</span><div className="store-total-amounts">
+        {totals.size > 0 && (demo||!checkout) && <div className="store-total"><span>Стоимость изделий</span><div className="store-total-amounts">
           {Array.from(totals, ([currency, priceMinor]) => <ProductPrice key={currency} product={{currency, priceMinor}} />)}
         </div></div>}
         {!demo ? <Checkout products={products} settings={settings} contact={contact} onOpen={()=>setCheckout(true)}/> : checkout ? <form className="store-form" onSubmit={submit}><h2>Демонстрационная заявка</h2>
           <p>Контакт нужен для примера оформления. Он останется только в форме.</p>
-          <Input label="Контакт" name="contact" placeholder="Имя пользователя или электронная почта" required maxLength={120} autoComplete="off" />
+          <Input label="Контакт" name="contact" placeholder="Имя или почта" required maxLength={120} autoComplete="off" />
           <Select name="method" label="Способ получения"><option>Самовывоз</option><option>Доставка</option></Select>
           {error && <p role="alert">{error}</p>}<Button type="submit">Сохранить демо-заявку</Button>
-        </form> : <Button onClick={() => { setCheckout(true); track("begin_checkout", { items: cart.length }); }}>Оформить заявку <ArrowRight size={18} /></Button>}
+        </form> : <Button onClick={() => { setCheckout(true); track("begin_checkout", { items: cart.length }); }}>Оформить демо-заявку <ArrowRight size={18} /></Button>}
       </>}
   </section>;
 }

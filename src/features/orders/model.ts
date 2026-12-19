@@ -17,6 +17,19 @@ export type OrderItem={id:string;product_id?:string|null;title_snapshot:string;k
 export type Payment={id:string;kind:string;purpose:string;amount_minor:number;created_at:string;note:string};
 export type OrderEvent={id:number;kind:string;created_at:string;internal:boolean;payload:Record<string,unknown>};
 export type CheckoutSettings={made_enabled?:boolean;ready_enabled?:boolean;released:boolean;enabled:boolean;test_allowed:boolean;courier:boolean;pickup:boolean;zone:string;timezone:string};
+export function readyOrderNotice(settings: CheckoutSettings, demo: boolean, demoProduct: boolean) {
+ if (demo) return 'Демо · без покупки и оплаты';
+ if (demoProduct) return settings.test_allowed ? 'Только тестовый заказ' : 'Демонстрационное изделие · покупка недоступна';
+ if (!settings.enabled || settings.ready_enabled === false) return 'Приём заказов закрыт · можно сохранить в корзине';
+ if (!settings.pickup && !settings.courier) return 'Получение пока недоступно';
+ return 'Сначала мастер подтвердит наличие. Оплата позже.';
+}
+
+export function deliveryNotice({pickup,courier}: CheckoutSettings) {
+ if (!courier) return pickup ? 'Получение — самовывоз.' : 'Получение пока недоступно.';
+ return (pickup ? 'Самовывоз или курьер.' : 'Доставка курьером.') + ' Доставка оплачивается отдельно после согласования.';
+}
+
 export type BuyerContact={name:string;phone:string;email:string;telegram:boolean};
 export const money=(value:number,currency:string)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency,minimumFractionDigits:value%100?2:0,maximumFractionDigits:2}).format(value/100);
 export function minor(value:string){const normalized=value.trim().replace(',','.');if(!/^\d{1,10}(\.\d{1,2})?$/.test(normalized))return null;const [whole,fraction='']=normalized.split('.');const n=Number(whole)*100+Number(fraction.padEnd(2,'0'));return n>0&&Number.isSafeInteger(n)?n:null;}

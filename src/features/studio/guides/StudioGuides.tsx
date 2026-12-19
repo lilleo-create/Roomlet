@@ -3,29 +3,29 @@
 import {createContext, useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {usePathname, useSearchParams} from 'next/navigation';
 import {Button} from '@/components/ui';
-import {Compass} from 'lucide-react';
 import {saveGuideProgress} from './actions';
-import {canUseGuide, guideConfig, guideIds, resolveGuideReplay, visibleGuideSteps, type GuideId, type GuideProgress, type GuideStatus} from './model';
+import {canUseGuide, guideConfig, shouldOfferWelcome, resolveGuideReplay, visibleGuideSteps, type GuideId, type GuideProgress, type GuideStatus} from './model';
 import {Spotlight, findGuideAnchor, topStudioDialog, type GuideStep} from './Spotlight';
 
 export const GuideContext = createContext<{
   allows: (id: GuideId) => boolean;
   start: (id: GuideId, from?: HTMLElement) => void;
-  hasSeen: (id: GuideId) => boolean;
-  skip: (id: GuideId) => void;
+  requestedGuide?: GuideId;
 } | null>(null);
 
 type Tour = {id: GuideId; steps: GuideStep[]; source: Element; opener: HTMLElement | null};
 const offeredWithoutStorage = new Set<string>();
+// Carry an explicit Help request across the list → card transition, without auto-starting a tour.
+const requestedByAccount = new Map<string, GuideId>();
 
 function wasOffered(key: string) {
-  try { return sessionStorage.getItem(key) === '1' || offeredWithoutStorage.has(key); }
+  try { return localStorage.getItem(key) === '1' || offeredWithoutStorage.has(key); }
   catch { return offeredWithoutStorage.has(key); }
 }
 
 function rememberOffer(key: string) {
   offeredWithoutStorage.add(key);
-  try { sessionStorage.setItem(key, '1'); } catch { /* Storage can be blocked inside a webview. */ }
+  try { localStorage.setItem(key, '1'); } catch { /* Storage can be blocked inside a webview. */ }
 }
 
 export function StudioGuides({account, role, permissions, progress: initial, navigation, children}: {
@@ -42,14 +42,13 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
   const search = useSearchParams();
   const urlGuide = search.get('guide');
   const [progress, setProgress] = useState(initial ?? {});
-  const [invitation, setInvitation] = useState<{id: GuideId; page: string}>();
+  const [requestedGuide, setRequestedGuide] = useState<GuideId>();
   const [welcome, setWelcome] = useState(false);
   const [tour, setTour] = useState<Tour>();
   const [message, setMessage] = useState<{page: string; text: string}>();
   const [failedSave, setFailedSave] = useState<{id: GuideId; status: GuideStatus}>();
   const section = pathname === '/studio/settings' ? search.get('section') ?? '' : '';
   const page = pathname + (section ? ':' + section : '');
-  const pageKey = 'roomlet-guide-offered:' + account + ':' + page;
 
   const allows = useCallback((id: GuideId) => canUseGuide(id, role, permissions), [role, permissions]);
   const makeTour = useCallback((id: GuideId, from?: HTMLElement): Tour | undefined => {
@@ -70,10 +69,11 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
     }
     quietPage.current = page;
     setMessage(undefined);
-    setInvitation(undefined);
+    requestedByAccount.delete(account);
+    setRequestedGuide(undefined);
     setWelcome(false);
     setTour(next);
-  }, [makeTour, page, tour]);
+  }, [account, makeTour, page, tour]);
 
   useEffect(() => {
     if (tour || welcome) return;
@@ -89,20 +89,28 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
           start(replay.id);
           return;
         }
-        if (replay) setMessage({page,text:'На этой странице пока нет нужного действия. Откройте подходящую карточку или форму. Инструкция доступна в «Помощи».'});
+        if (replay) {
+          requestedByAccount.set(account,replay.id);
+          setRequestedGuide(replay.id);
+          setMessage({page,text:'Откройте нужную карточку или форму и нажмите «Подсказка». Инструкция также доступна в «Помощи».'});
+        }
+        return;
       }
-      if (quietPage.current === page || wasOffered(pageKey) || initial === null || topStudioDialog()) return;
-      if (!progress.welcome && !wasOffered('roomlet-guide-welcome:' + account) && pathname !== '/studio/help') {
+      const requested = requestedByAccount.get(account);
+      if (requested && allows(requested)) {
+        if (requestedGuide !== requested) setRequestedGuide(requested);
+        return;
+      }
+      if (quietPage.current === page || topStudioDialog()) return;
+      if (shouldOfferWelcome(initial, wasOffered('roomlet-guide-welcome:' + account)) && !progress.welcome && pathname !== '/studio/help') {
         rememberOffer('roomlet-guide-welcome:' + account);
         quietPage.current = page;
         setWelcome(true);
+        // Record the first invitation immediately, even if the user leaves without dismissing it.
+        void saveGuideProgress(account, 'welcome', 'skipped').then(saved => {
+          if (!saved) setFailedSave({id:'welcome',status:'skipped'});
+        }).catch(() => setFailedSave({id:'welcome',status:'skipped'}));
         return;
-      }
-      if (pathname === '/studio/help') return;
-      const id = guideIds.find(id => id !== 'welcome' && !guideConfig(id).insideForm && !guideConfig(id).inlineHelp && !progress[id] && makeTour(id));
-      if (id) {
-        rememberOffer(pageKey);
-        setInvitation({id, page});
       }
     }
     function schedule() {
@@ -113,7 +121,7 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
     if (shell.current) observer.observe(shell.current, {subtree: true, childList: true, attributes: true, attributeFilter: ['open','hidden','data-guide']});
     schedule();
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [account, initial, makeTour, page, pageKey, pathname, permissions, progress, role, start, tour, urlGuide, welcome]);
+  }, [account, allows, initial, makeTour, page, pathname, permissions, progress, requestedGuide, role, start, tour, urlGuide, welcome]);
 
   async function persist(id: GuideId, status: GuideStatus) {
     try {
@@ -136,7 +144,8 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
     if (tour || welcome) restoreFocus();
     setTour(undefined);
     setWelcome(false);
-    setInvitation(undefined);
+    requestedByAccount.delete(account);
+    setRequestedGuide(undefined);
     setProgress(previous => ({...previous, [id]: status}));
     void persist(id, status);
   }
@@ -145,22 +154,10 @@ export function StudioGuides({account, role, permissions, progress: initial, nav
     setTour(undefined);
     setMessage({page,text:'Этот шаг больше не доступен. Гайд можно открыть снова, когда нужные действия появятся.'});
   }
-  const visibleInvitation = invitation?.page === page ? invitation : undefined;
-
-  return <GuideContext.Provider value={{allows,start,hasSeen: id => Boolean(progress[id]) || initial === null,
-    skip: id => { if (!tour && allows(id)) finish(id,'skipped'); }}}>
+  return <GuideContext.Provider value={{allows,start,requestedGuide}}>
     <div ref={shell} className="rs-shell">
       {navigation}
       <main className="rs-content">
-        {!tour && !welcome && visibleInvitation && <aside className="sg-invitation" aria-label="Подсказка Studio">
-          <Compass size={21} strokeWidth={1.6} aria-hidden="true"/>
-          <div><strong>{guideConfig(visibleInvitation.id).title}</strong>
-            <div className="sg-invitation-actions">
-              <button type="button" onClick={event => start(visibleInvitation.id, event.currentTarget)}>Показать подсказку</button>
-              <button type="button" onClick={() => finish(visibleInvitation.id, 'skipped')}>Пропустить</button>
-            </div>
-          </div>
-        </aside>}
         {children}
       </main>
     </div>

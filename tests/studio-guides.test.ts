@@ -2,7 +2,16 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {commerceDb} from './helpers/commerce-db.ts';
-import {canUseGuide, guideConfig, guideHelpHref, guideProgressWrite, guides, resolveGuideReplay, visibleGuideSteps} from '../src/features/studio/guides/model.ts';
+import {canUseGuide, guideConfig, guideHelpHref, guideProgressWrite, guides, resolveGuideReplay, shouldOfferWelcome, visibleGuideSteps} from '../src/features/studio/guides/model.ts';
+
+test('Only a first Studio visit offers onboarding; failures and earlier guides never trigger it again', () => {
+  assert.equal(shouldOfferWelcome({},false),true);
+  assert.equal(shouldOfferWelcome({},true),false);
+  assert.equal(shouldOfferWelcome(null,false),false);
+  assert.equal(shouldOfferWelcome({welcome:'skipped'},false),false);
+  assert.equal(shouldOfferWelcome({welcome:'completed'},false),false);
+  assert.equal(shouldOfferWelcome({today:'completed'},false),false);
+});
 
 test('Studio guide steps follow the available anchors and role permissions', () => {
   const sections = new Set(['nav-today','nav-calendar','nav-orders','nav-products','nav-more']);
