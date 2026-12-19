@@ -62,10 +62,15 @@ test("на узком телефоне главный объект виден д
   const nav = (await page.locator(".store-bottom-nav").boundingBox())!;
   expect(box.y).toBeGreaterThan(0);
   expect(Math.min(nav.y - box.y, box.height)).toBeGreaterThan(box.height * 0.7);
-  await expect(page.locator(".featured-link")).toHaveAttribute("href","/product/night-library");
+  const firstProduct = await page.locator('[data-work]').first().locator('h3 a').getAttribute('href');
+  expect(firstProduct).toMatch(/^\/product\/.+/);
+  await expect(page.locator(".featured-link")).toHaveAttribute("href",firstProduct!);
   await expect(page.getByRole("button",{name:"Следующий объект"})).toHaveCount(0);
 
   const workshop = page.getByRole("group", { name: "Работы мастерской" });
+  const hint = page.locator('.workshop-swipe-hint');
+  await workshop.scrollIntoViewIfNeeded();
+  await expect(hint).toBeVisible();
   const slides = workshop.locator("[data-work]");
   const ids = await slides.evaluateAll(items => items.map(item => item.getAttribute("data-work")));
   expect(new Set(ids).size).toBe(ids.length);
@@ -75,6 +80,7 @@ test("на узком телефоне главный объект виден д
     return items.find(item => Math.abs(item.getBoundingClientRect().left - left) < 1)?.getAttribute("data-work");
   });
   await workshop.press("ArrowLeft");
+  await expect(hint).toBeHidden();
   await expect.poll(leading).toBe(ids.at(-1));
   await workshop.press("ArrowRight");
   await expect.poll(leading).toBe(ids[0]);
@@ -98,6 +104,14 @@ test("на узком телефоне главный объект виден д
   await expect(page).toHaveURL(/\/product\//);
   await page.goBack();
   await expect.poll(leading).toBe(ids[1]);
+  await expect(hint).toBeHidden();
+});
+
+test('подсказка о свайпе отключена при сокращении движения',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await openDemo(page,'/');
+  await page.locator('.workshop-track').scrollIntoViewIfNeeded();
+  await expect(page.locator('.workshop-swipe-hint')).toBeHidden();
 });
 
 test("карточка остаётся читаемой при недоступной фотографии", async ({ page }) => {
@@ -105,6 +119,24 @@ test("карточка остаётся читаемой при недоступ
   await openDemo(page, "/product/night-library");
   await expect(page.getByRole("heading", { name: "Ночная библиотека", exact: true })).toBeVisible();
   await expect(page.getByText("Фото недоступно", { exact: true })).toBeVisible();
+  await expect(page.locator('.store-gallery-thumbs')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Увеличить фотографию'})).toHaveCount(0);
+});
+
+test("галерея пропускает недоступный ракурс, остальные фото можно увеличить", async ({page})=>{
+  await openDemo(page, "/product/night-library");
+  const main=page.getByRole('button',{name:'Увеличить фотографию'});
+  const cover=await main.locator('img').getAttribute('src');
+  const other=await page.getByRole('button',{name:'Фото 2'}).locator('img').getAttribute('src');
+  expect(cover).toBeTruthy();
+  expect(other).toBeTruthy();
+  await page.route(url=>url.pathname===new URL(cover!,page.url()).pathname,route=>route.fulfill({status:404,body:''}));
+  await page.reload();
+  await expect(main.locator('img')).toHaveAttribute('src',other!);
+  await expect(page.locator('.store-gallery-thumbs')).toHaveCount(0);
+  await main.click();
+  await expect(page.locator('.yarl__slide_current img')).toHaveJSProperty('src',new URL(other!,page.url()).href);
+  await page.keyboard.press('Escape');
 });
 
 test("публичные страницы не содержат ссылок в Studio и библиотеку компонентов", async ({ page }) => {
@@ -115,7 +147,7 @@ test("публичные страницы не содержат ссылок в 
   }
 });
 
-test("мобильная лента фильтров прокручивается в одну строку и открывает нужные работы", async ({ page }) => {
+test("быстрые фильтры помещаются в строку, отмена сохраняет выбор, архив открывается из панели", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await openDemo(page, "/");
   await page.getByRole("link", { name: /Создадим на заказ/ }).click();
@@ -125,11 +157,19 @@ test("мобильная лента фильтров прокручиваетс�
     rows: new Set([...row.querySelectorAll("button")].map(button => button.offsetTop)).size,
     scrolls: row.scrollWidth > row.clientWidth,
   }));
-  expect(geometry).toEqual({ rows: 1, scrolls: true });
-  await page.goto("/catalog?availability=archive");
-  const archive = rail.getByRole("button", { name: "Архив" });
-  await expect(archive).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => rail.evaluate(row => row.scrollLeft)).toBeGreaterThan(0);
+  expect(geometry).toEqual({ rows: 1, scrolls: false });
+  const toggle = page.getByRole('button',{name:'Фильтры',exact:true});
+  await toggle.click();
+  const sheet = page.getByRole('dialog',{name:'Фильтры'});
+  const sold = sheet.getByRole('radio',{name:'Архив проданных работ'});
+  await sold.check();
+  await sheet.getByRole('button',{name:'Закрыть'}).click();
+  await expect(rail.getByRole('button',{name:'Под заказ'})).toHaveAttribute('aria-pressed','true');
+  await toggle.click();
+  await expect(sold).not.toBeChecked();
+  await sold.check();
+  await sheet.getByRole('button',{name:'Показать · 1'}).click();
+  await expect(page.locator('.store-result-count')).toContainText('Архив');
   await expect(page.getByRole("article")).toHaveCount(1);
   await expect(page.getByRole("article")).toContainText("Ателье художника");
 });

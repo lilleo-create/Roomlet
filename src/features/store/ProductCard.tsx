@@ -26,7 +26,7 @@ export function ProductStatus({ product }: { product: Product }) {
   </span>;
 }
 
-export function ProductCard({ product, photo = product.media[0] }: { product: Product; photo?: Product["media"][number] }) {
+export function ProductCard({ product, photo = product.media[0], onNavigate }: { product: Product; photo?: Product["media"][number]; onNavigate?: () => void }) {
   const href = `/product/${product.slug}`;
   return <article className="store-card">
     <div className="store-card-visual">
@@ -34,7 +34,7 @@ export function ProductCard({ product, photo = product.media[0] }: { product: Pr
       <FavoriteButton product={product} />
     </div>
     <div className="store-card-meta"><ProductStatus product={product} /></div>
-    <h3><Link href={href}>{product.title}</Link></h3>
+    <h3><Link href={href} onNavigate={onNavigate}>{product.title}</Link></h3>
     <div className="store-card-foot"><ProductPrice product={product} /><ArrowUpRight size={18} aria-hidden /></div>
   </article>;
 }

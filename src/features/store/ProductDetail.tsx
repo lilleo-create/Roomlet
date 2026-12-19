@@ -10,12 +10,16 @@ import { ProductPrice } from "./ProductPrice";
 import { track } from "@/lib/analytics";
 import { ImageGallery } from "./ImageGallery";
 import { FavoriteButton, ProductStatus } from "./ProductCard";
+import { useCatalogVisit } from "./CatalogVisit";
 import type { Product } from "./products";
 import { lineKey, type PurchaseMode, useStore } from "./StoreProvider";
 
 export function ProductDetail({ product,settings,owner,contact }: { product:Product;settings:CheckoutSettings;owner:boolean;contact:BuyerContact|null }) {
   const { addLine, cart, demo } = useStore();
-  const [mode, setMode] = useState<PurchaseMode>(product.ready ? "ready" : "made");
+  const visit = useCatalogVisit()?.visit;
+  const fromCatalog = visit?.slug === product.slug;
+  const preferMade = fromCatalog && visit.availability === "made" && product.made;
+  const [mode, setMode] = useState<PurchaseMode>(product.ready && !preferMade ? "ready" : "made");
   const line = { slug: product.slug, mode, window: mode === "made" ? "" : null };
   const inCart = cart.some(item => lineKey(item) === lineKey(line));
   const readyNotice = readyOrderNotice(settings, demo, !!product.demo);

@@ -48,7 +48,10 @@ test("сохранённые до перехода демозаявки дост
   await expect(page.getByText("Моя миниатюрная библиотека")).toHaveCount(0);
   await page.getByRole("link", { name: "Мои заказы" }).click();
   await expect(page.getByText("Заявка № 4F13C1")).toBeVisible();
-  await expect(page.getByText("Ночная библиотека · Готовый экземпляр")).toBeVisible();
+  const request = page.getByRole('article').filter({hasText:'Заявка № 4F13C1'});
+  await expect(request.getByRole('link',{name:/Ночная библиотека/})).toHaveAttribute('href','/product/night-library');
+  await expect(request.getByText('Готовый экземпляр')).toBeVisible();
+  await expect(request.getByText('Самовывоз')).toBeVisible();
   await expect(page.getByText("Моя миниатюрная библиотека")).toBeVisible();
 });
 

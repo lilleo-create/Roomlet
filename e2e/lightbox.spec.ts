@@ -1,5 +1,29 @@
 import {expect,test} from '@playwright/test';
 
+test('режим деталей показывает видимую область и возвращает фотографию целиком',async({page})=>{
+  await page.goto('/product/night-library');
+  const thumbs=page.getByRole('group',{name:'Виды объекта'});
+  const photo=thumbs.getByRole('button',{name:'Фото 2'});
+  await expect.poll(()=>photo.locator('img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+  await photo.click();
+  await expect(photo).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Увеличить фотографию'}).click();
+  const gallery=page.locator('.roomlet-lightbox');
+  await expect(gallery.locator('.yarl__counter')).toHaveText('2 / 2');
+  await gallery.getByRole('button',{name:'Рассмотреть детали'}).click();
+  const area=gallery.locator('.gallery-overview span');
+  await expect(area).toBeVisible();
+  const start=await area.getAttribute('style');
+  await page.keyboard.press('ArrowRight');
+  await expect(area).not.toHaveAttribute('style',start!);
+  await gallery.getByRole('button',{name:'Целиком'}).click();
+  await expect(area).toHaveCount(0);
+  await expect(gallery.locator('.yarl__slide_current .yarl__slide_wrapper')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
+  await page.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
+  await expect(photo).toHaveAttribute('aria-pressed','true');
+});
+
 test('галерея: фото целиком, масштаб, клавиатура и возврат к странице',async({page})=>{
  await page.goto('/product/night-library');
  const trigger=page.getByRole('button',{name:'Увеличить фотографию',exact:true});
@@ -24,6 +48,27 @@ test('галерея: фото целиком, масштаб, клавиату�
 
 test.describe('сенсорная галерея',()=>{
  test.use({hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+ test('горизонтальный жест меняет ракурс без открытия галереи, вертикальный листает страницу',async({page,context})=>{
+  await page.goto('/product/night-library');
+  const main=page.getByRole('button',{name:'Увеличить фотографию'});
+  await expect(main).toBeEnabled();
+  const cdp=await context.newCDPSession(page);
+  async function swipe(dx:number,dy:number){
+   const box=(await main.boundingBox())!;
+   const x=box.x+box.width*.75,y=box.y+box.height*.75;
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+   for(let i=1;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx*i/8,y:y+dy*i/8}]});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }
+  await swipe(-170,12);
+  const second=page.getByRole('button',{name:'Фото 2'});
+  await expect(second).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.roomlet-lightbox')).toHaveCount(0);
+  await swipe(-60,-160);
+  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
+  await expect(second).toHaveAttribute('aria-pressed','true');
+  await cdp.detach();
+ });
  test('pinch, перемещение, двойное нажатие, свайп и сброс масштаба',async({page,context})=>{
   await page.goto('/product/night-library');await page.getByRole('button',{name:'Увеличить фотографию',exact:true}).click();
   const gallery=page.locator('.roomlet-lightbox'),wrapper=gallery.locator('.yarl__slide_current .yarl__slide_wrapper');

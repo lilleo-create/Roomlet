@@ -59,4 +59,19 @@
 .home-collections small { font:var(--small); color:var(--muted); }
 .home-collections a:hover, .home-all-works:hover { color:var(--primary-hover); }
 .home-workshop-head { gap:12px; }
+.workshop-swipe-hint { display:none; }
+@media (max-width:760px) and (prefers-reduced-motion:no-preference) {
+  .home-workshop-head { gap:6px; }
+  .home-workshop-head h2 { font-size:clamp(18px,5.45vw,23px); }
+  .workshop-swipe-hint:not([hidden]) {
+    display:grid; place-items:center; flex:1; color:var(--muted); pointer-events:none;
+    animation:workshop-swipe 2.8s ease-in-out both;
+  }
+  @keyframes workshop-swipe {
+    0%, 49%, 100% { opacity:0; transform:translateX(7px); }
+    10%, 59% { opacity:1; transform:translateX(7px) rotate(8deg); }
+    36%, 85% { opacity:1; transform:translateX(-7px) rotate(-12deg); }
+    45%, 98% { opacity:0; transform:translateX(-7px); }
+  }
+}
 .home-workshop-head .home-all-works { display:inline-flex; align-items:center; min-height:44px; flex:none; margin-left:auto; font:var(--small); color:var(--primary-hover); }
